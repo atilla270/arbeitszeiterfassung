@@ -3613,6 +3613,8 @@ form > .button.primary {
 }
 
 .password-rule-icon {
+    position: relative;
+
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -3625,9 +3627,30 @@ form > .button.primary {
     border: 1.5px solid currentColor;
     border-radius: 50%;
 
-    font-size: 13px;
-    font-weight: 700;
-    line-height: 1;
+    font-size: 0;
+    line-height: 0;
+}
+
+.password-rule-icon::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+
+    background: currentColor;
+
+    -webkit-mask: var(--password-rule-symbol)
+        center / 13px 13px no-repeat;
+
+    mask: var(--password-rule-symbol)
+        center / 13px 13px no-repeat;
+}
+
+.password-requirements > li.is-unmet .password-rule-icon {
+    --password-rule-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+.password-requirements > li.is-met .password-rule-icon {
+    --password-rule-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8L6.5 11.5L13 4.5' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 /* Status bleibt für Screenreader verfügbar. */
