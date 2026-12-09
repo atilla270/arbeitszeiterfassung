@@ -110,6 +110,8 @@ let passwordBusy = false;
 let avatarObjectUrl = null;
 let avatarLoadedPath = null;
 let avatarRequest = null;
+let avatarBusy = false;
+let avatarSelection = null;
 let passkeyListRequest = null;
 let entryFormBaseline = null;
 let authRevision = 0;
@@ -530,7 +532,10 @@ async function activateUser(user) {
         currentUser = user;
         $("account-email").textContent = user.email || "";
         $("app").hidden = false;
-        $("floating-add-button").hidden = false;
+        $("floating-add-button").hidden =
+            !$("account").hidden || normalAuthBlocked;
+
+        updateAvatarControls();
         $("login-screen").hidden = true;
         return;
     }
@@ -898,6 +903,16 @@ function startSettingsRealtime(userId, epoch) {
 
 function showPage(pageName) {
 
+    if (pageName !== "account") {
+
+        closeAvatarDialog();
+
+        avatarSelection = null;
+
+        hidePasswordFields($("password-form"));
+
+    }
+
     document.querySelectorAll(".page")
         .forEach(page => {
             page.hidden = page.id !== pageName;
@@ -919,6 +934,23 @@ function showPage(pageName) {
 
         });
 
+    const accountButton = $("quick-account");
+
+    if (pageName === "account") {
+
+        accountButton.setAttribute("aria-current", "page");
+
+    } else {
+
+        accountButton.removeAttribute("aria-current");
+
+    }
+
+    $("floating-add-button").hidden =
+        !currentUser ||
+        normalAuthBlocked ||
+        pageName === "account";
+
     window.scrollTo({
         top: 0,
         behavior: "instant"
@@ -934,6 +966,17 @@ document.querySelectorAll(".nav-item")
         });
 
     });
+
+
+// BENUTZERKONTO ÖFFNEN
+
+$("quick-account").addEventListener("click", () => {
+
+    if (!currentUser || normalAuthBlocked) return;
+
+    showPage("account");
+
+});
 
 function entryFormSnapshot() {
     return JSON.stringify([
@@ -2094,7 +2137,6 @@ function renderSettings() {
     );
     applyGlassIntensity(pendingGlassIntensity?.userId === currentUser?.id && pendingGlassIntensity
         ? pendingGlassIntensity.value : settings.glass_intensity);
-    renderAccountProfile();
     renderTheme();
     if (settingsDirty) return;
 
@@ -2895,6 +2937,8 @@ function renderAll() {
     renderStatistics();
 
     renderSettings();
+
+    renderAccountProfile();
     renderTrash();
 
 }
@@ -3024,7 +3068,13 @@ function clearAvatar() {
 }
 
 function resetAccountUI() {
+    closeAvatarDialog();
+
+    avatarSelection = null;
+
     clearAvatar();
+
+    updateAvatarControls();
     profileDirty = false;
     passkeyListRequest = null;
     for (const id of ["profile-form", "password-form"]) $(id).reset();
@@ -3055,6 +3105,12 @@ function renderAccountProfile() {
     const userId = currentUser?.id;
     const path = ownedAvatarPath(settings.avatar_path, userId) ? settings.avatar_path : null;
     $("avatar-remove-button").hidden = !path;
+
+    $("avatar-upload-button").textContent = path
+        ? "Profilbild ändern"
+        : "Profilbild hinzufügen";
+
+    updateAvatarControls();
     if (!path) {
         clearAvatar();
     } else if (avatarLoadedPath !== path && avatarRequest?.path !== path) {
@@ -3154,33 +3210,92 @@ async function resizeAvatar(file) {
     }
 }
 
+function closeAvatarDialog() {
+    const dialog = $("avatar-dialog");
+    if (dialog.open) dialog.close();
+}
+
+function canEditAvatar() {
+    return Boolean(currentUser) && !normalAuthBlocked && !busy &&
+        !avatarBusy && !passkeyBusy && !passwordBusy && !mfaManageBusy &&
+        !$("account").hidden;
+}
+
+function updateAvatarControls() {
+    const disabled = !currentUser || normalAuthBlocked || avatarBusy;
+
+    for (const id of ["avatar-edit-button", "avatar-upload-button", "avatar-remove-button"]) {
+        $(id).disabled = disabled;
+    }
+}
+
+$("avatar-edit-button").addEventListener("click", () => {
+    if (!canEditAvatar()) return;
+
+    const dialog = $("avatar-dialog");
+
+    if (!dialog.open) dialog.showModal();
+});
+
+$("avatar-dialog-cancel").addEventListener("click", closeAvatarDialog);
+
 $("avatar-upload-button").addEventListener("click", () => {
-    if (currentUser && !busy) $("avatar-file").click();
+    if (!canEditAvatar() || !$("avatar-dialog").open) return;
+
+    avatarSelection = {
+        userId: currentUser.id,
+        epoch: accountEpoch
+    };
+
+    closeAvatarDialog();
+
+    $("avatar-file").click();
 });
 
 async function changeAvatar(file) {
-    if (!currentUser || busy) return;
+    if (!canEditAvatar()) return;
+
     const userId = currentUser.id;
     const epoch = accountEpoch;
-    const controls = [$("avatar-upload-button"), $("avatar-remove-button")];
-    controls.forEach(control => control.disabled = true);
-    accountMessage("profile-message", file ? "Profilbild wird hochgeladen ..." : "Profilbild wird entfernt ...");
+
+    avatarBusy = true;
+    updateAvatarControls();
+
+    accountMessage(
+        "profile-message",
+        file ? "Profilbild wird hochgeladen ..." : "Profilbild wird entfernt ..."
+    );
+
     let newPath = null;
     let cleanupFailed = false;
+
     try {
         const saved = await saveOperation(async id => {
             const oldPath = settings.avatar_path;
+
             if (file) {
                 const blob = await resizeAvatar(file);
-                if (!isActiveAccount(id, epoch)) throw new AppError("Benutzer gewechselt.");
+
+                if (!isActiveAccount(id, epoch) || normalAuthBlocked) {
+                    throw new AppError("Bitte bestätige zuerst deine Anmeldung erneut.");
+                }
+
                 newPath = `${id}/${crypto.randomUUID()}.jpg`;
+
                 await result(supabase.storage.from("avatars").upload(newPath, blob, {
-                    contentType: "image/jpeg", upsert: false, cacheControl: "0"
+                    contentType: "image/jpeg",
+                    upsert: false,
+                    cacheControl: "0"
                 }));
             }
-            if (!isActiveAccount(id, epoch)) throw new AppError("Benutzer gewechselt.");
+
+            if (!isActiveAccount(id, epoch) || normalAuthBlocked) {
+                throw new AppError("Bitte bestätige zuerst deine Anmeldung erneut.");
+            }
+
             // Erst den neuen Pfad speichern, danach das alte Objekt löschen.
             await updateUserSettings(id, { avatar_path: newPath });
+
             if (isActiveAccount(id, epoch) && ownedAvatarPath(oldPath, id) && oldPath !== newPath) {
                 try {
                     await result(supabase.storage.from("avatars").remove([oldPath]));
@@ -3188,30 +3303,64 @@ async function changeAvatar(file) {
                     cleanupFailed = true;
                 }
             }
+
         }, file ? "Profilbild gespeichert." : "Profilbild entfernt.");
+
         if (!isActiveAccount(userId, epoch)) return;
+
         if (saved) {
             settings.avatar_path = newPath;
+
             renderAccountProfile();
-            accountMessage("profile-message", cleanupFailed
-                ? "Profil aktualisiert. Die alte Datei konnte nicht gelöscht werden."
-                : file ? "Profilbild gespeichert." : "Profilbild entfernt.", cleanupFailed ? "error" : "success");
+
+            accountMessage(
+                "profile-message",
+                cleanupFailed
+                    ? "Profil aktualisiert. Die alte Datei konnte nicht gelöscht werden."
+                    : file
+                        ? "Profilbild gespeichert."
+                        : "Profilbild entfernt.",
+                cleanupFailed ? "error" : "success"
+            );
         } else {
-            accountMessage("profile-message", "Profilbild konnte nicht aktualisiert werden.", "error");
+            accountMessage(
+                "profile-message",
+                "Profilbild konnte nicht aktualisiert werden.",
+                "error"
+            );
         }
+
     } finally {
-        controls.forEach(control => control.disabled = false);
+        avatarBusy = false;
+        updateAvatarControls();
     }
 }
 
 $("avatar-file").addEventListener("change", async event => {
     const file = event.currentTarget.files[0];
+    const selection = avatarSelection;
+
+    avatarSelection = null;
     event.currentTarget.value = "";
-    if (file) await changeAvatar(file);
+
+    if (file && selection && isActiveAccount(selection.userId, selection.epoch)) {
+        await changeAvatar(file);
+    }
+});
+
+$("avatar-file").addEventListener("cancel", () => {
+    avatarSelection = null;
 });
 
 $("avatar-remove-button").addEventListener("click", async () => {
-    if (currentUser && !busy && confirm("Möchtest du dein Profilbild entfernen?")) await changeAvatar(null);
+    if (!canEditAvatar() || !$("avatar-dialog").open ||
+        !ownedAvatarPath(settings.avatar_path, currentUser.id)) return;
+
+    if (!confirm("Möchtest du dein Profilbild entfernen?")) return;
+
+    closeAvatarDialog();
+
+    await changeAvatar(null);
 });
 
 // PASSKEYS
@@ -3751,7 +3900,7 @@ $("invite-setup-form")?.addEventListener("submit", async event => {
         $("invite-cancel-button").textContent = "Zur Anmeldung";
         recoveryMessage(messageId, logoutFailed
             ? "Dein Passwort wurde gespeichert. Die temporäre Abmeldung konnte nicht bestätigt werden. Du kannst zur Anwendung zurückkehren."
-            : "Dein Konto ist bereit. Melde dich mit deiner E-Mail-Adresse und deinem neuen Passwort an. Dein Profil und dein Arbeitsverhältnis kannst du in den Einstellungen einrichten.", logoutFailed ? "error" : "success");
+            : "Dein Konto ist bereit. Melde dich mit deiner E-Mail-Adresse und deinem neuen Passwort an. Dein Profil kannst du im Benutzerkonto und dein Arbeitsverhältnis in den Einstellungen einrichten.", logoutFailed ? "error" : "success");
     } catch (error) {
         const code = String(error?.code ?? "");
         if (error instanceof AppError || ["session_expired", "session_not_found", "bad_jwt", "refresh_token_not_found", "current_password_required", "current_password_mismatch"].includes(code) || error?.name === "AuthSessionMissingError" || Number(error?.status) === 401) {
@@ -3825,6 +3974,10 @@ function clearMfaChallenge() {
 
 function lockNormalAuth() {
     normalAuthBlocked = true;
+    closeAvatarDialog();
+    avatarSelection = null;
+    $("avatar-file").value = "";
+    updateAvatarControls();
     trashEntries = [];
     trashLoaded = false;
     renderTrash();
