@@ -464,7 +464,368 @@ function updateSync(text, type = "") {
 
 }
 
+// ==========================================
+// 03A. INDIVIDUELLE DIALOGFENSTER
+// ==========================================
 
+const dialogIcons = {
+
+    warning: "M12 3 2 21h20L12 3ZM12 9v5M12 17v.1",
+
+    trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7",
+
+    logout: "M10 4H4v16h6M10 12h11m-4-4 4 4-4 4",
+
+    wallet: "M3 6h16v14H3zM3 6l13-3v3M19 11h-6v5h6M15 13.5h.1",
+
+    shield: "M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3ZM12 8v5M12 16v.1",
+
+    restore: "M3 11a9 9 0 1 1 2 7M3 4v7h7",
+
+    edit: "M4 20l5-1L21 7l-4-4L5 15l-1 5ZM14 6l4 4"
+
+};
+
+let appDialogState = null;
+
+
+// DIALOGFENSTER SCHLIESSEN
+
+function finishAppDialog(value) {
+
+    const state = appDialogState;
+
+    if (!state) return;
+
+    appDialogState = null;
+
+    if ($("app-dialog").open) {
+
+        $("app-dialog").close();
+
+    }
+
+    $("app-dialog-form").reset();
+
+    $("app-dialog-error").hidden = true;
+    $("app-dialog-error").textContent = "";
+
+    if (!authLinkRoute && (
+        !isActiveAccount(state.userId, state.epoch) ||
+        normalAuthBlocked
+    )) {
+
+        value = null;
+
+    }
+
+    state.resolve(value);
+
+}
+
+
+// DIALOGFENSTER ÖFFNEN
+
+function showAppDialog(options) {
+
+    const dialog = $("app-dialog");
+
+    if (!dialog ||
+        appDialogState ||
+        dialog.open ||
+        (!authLinkRoute && (!currentUser || normalAuthBlocked))) {
+
+        return Promise.resolve(null);
+
+    }
+
+    const type = options.type || "confirm";
+    const tone = options.tone || "warning";
+
+    dialog.dataset.tone = tone;
+
+    $("app-dialog-title").textContent =
+        options.title;
+
+    $("app-dialog-description").textContent =
+        options.description || "";
+
+    $("app-dialog-icon-path").setAttribute(
+        "d",
+        dialogIcons[options.icon] || dialogIcons.warning
+    );
+
+    $("app-dialog-form").reset();
+
+    $("app-dialog-text-fields").hidden =
+        type !== "text";
+
+    $("app-dialog-payment-fields").hidden =
+        type !== "payment";
+
+    $("app-dialog-reset").hidden =
+        type !== "payment" || !options.canReset;
+
+    $("app-dialog-error").hidden = true;
+    $("app-dialog-error").textContent = "";
+
+    $("app-dialog-input-label").textContent =
+        options.label || "";
+
+    $("app-dialog-input").value =
+        options.initial || "";
+
+    $("app-dialog-payment-amount").value =
+        options.amount ?? "";
+
+    $("app-dialog-payment-date").value =
+        options.date || "";
+
+    $("app-dialog-calculated-payment").textContent =
+        type === "payment"
+            ? formatMoney(options.calculated)
+            : "";
+
+    const button = $("app-dialog-confirm");
+
+    button.textContent =
+        options.confirmText || "Bestätigen";
+
+    button.className =
+        tone === "danger"
+            ? "button danger"
+            : "button primary";
+
+    return new Promise(resolve => {
+
+        appDialogState = {
+
+            resolve,
+
+            type,
+
+            userId: currentUser?.id,
+
+            epoch: accountEpoch
+
+        };
+
+        try {
+
+            dialog.showModal();
+
+            const focus =
+                type === "text"
+                    ? $("app-dialog-input")
+                    : type === "payment"
+                        ? $("app-dialog-payment-amount")
+                        : $("app-dialog-cancel");
+
+            focus.focus({
+                preventScroll: true
+            });
+
+            if (type === "text") {
+
+                focus.select();
+
+            }
+
+        } catch {
+
+            finishAppDialog(null);
+
+        }
+
+    });
+
+}
+
+
+// BESTÄTIGUNGSFENSTER
+
+async function askConfirm(
+    title,
+    description,
+    confirmText,
+    tone = "warning",
+    icon = "warning"
+) {
+
+    return (await showAppDialog({
+
+        title,
+        description,
+        confirmText,
+        tone,
+        icon
+
+    })) === true;
+
+}
+
+
+// TEXTEINGABEFENSTER
+
+function askText(title, label, initial) {
+
+    return showAppDialog({
+
+        type: "text",
+
+        title,
+        label,
+        initial,
+
+        confirmText: "Speichern",
+
+        tone: "primary",
+
+        icon: "edit"
+
+    });
+
+}
+
+
+// FEHLERMELDUNGEN IM DIALOG
+
+function showDialogError(message, input) {
+
+    $("app-dialog-error").textContent =
+        message;
+
+    $("app-dialog-error").hidden = false;
+
+    input.focus();
+
+}
+
+
+// DIALOGFORMULAR VERARBEITEN
+
+$("app-dialog-form")?.addEventListener("submit", event => {
+
+    event.preventDefault();
+
+    if (!appDialogState) return;
+
+    if (appDialogState.type === "text") {
+
+        const input = $("app-dialog-input");
+
+        const value = input.value.trim();
+
+        if (!value || value.length > 120) {
+
+            return showDialogError(
+                "Bitte einen Namen mit maximal 120 Zeichen eingeben.",
+                input
+            );
+
+        }
+
+        finishAppDialog(value);
+
+    } else if (appDialogState.type === "payment") {
+
+        const amount = $("app-dialog-payment-amount");
+
+        const date = $("app-dialog-payment-date");
+
+        if (
+            !amount.value ||
+            !amount.validity.valid ||
+            !Number.isFinite(amount.valueAsNumber) ||
+            amount.valueAsNumber < 0
+        ) {
+
+            return showDialogError(
+                "Bitte einen gültigen Betrag eingeben.",
+                amount
+            );
+
+        }
+
+        if (
+            !date.value ||
+            !date.validity.valid ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(date.value)
+        ) {
+
+            return showDialogError(
+                "Bitte ein gültiges Auszahlungsdatum eingeben.",
+                date
+            );
+
+        }
+
+        finishAppDialog({
+
+            amount: amount.valueAsNumber,
+
+            date: date.value
+
+        });
+
+    } else {
+
+        finishAppDialog(true);
+
+    }
+
+});
+
+
+// LOHNAUSZAHLUNG ZURÜCKSETZEN
+
+$("app-dialog-reset")?.addEventListener("click", () => {
+
+    if (
+        appDialogState?.type === "payment" &&
+        !$("app-dialog-reset").hidden
+    ) {
+
+        finishAppDialog({
+            reset: true
+        });
+
+    }
+
+});
+
+
+// DIALOG ABBRECHEN
+
+$("app-dialog-cancel")?.addEventListener("click", () => {
+
+    finishAppDialog(null);
+
+});
+
+
+// ESCAPE-TASTE
+
+$("app-dialog")?.addEventListener("cancel", event => {
+
+    event.preventDefault();
+
+    finishAppDialog(null);
+
+});
+
+
+// EXTERN GESCHLOSSENES DIALOGFENSTER
+
+$("app-dialog")?.addEventListener("close", () => {
+
+    if (!$("app-dialog").open) {
+
+        finishAppDialog(null);
+
+    }
+
+});
 // ==========================================
 // 04. ANMELDUNG
 // ==========================================
@@ -541,6 +902,8 @@ async function activateUser(user) {
     }
 
     // Bei jedem Kontowechsel alte Daten und laufende Anzeigefunktionen invalidieren.
+    finishAppDialog(null);
+
     accountEpoch++;
     const epoch = accountEpoch;
     currentUser = user || null;
@@ -606,7 +969,25 @@ $("logout-button").addEventListener(
             showMessage("Bitte den laufenden Vorgang abschließen.", "error");
             return;
         }
-        if (!confirm("Möchtest du dich abmelden?")) return;
+                if (!currentUser || normalAuthBlocked) return;
+
+        const userId = currentUser.id;
+        const epoch = accountEpoch;
+
+        if (!await askConfirm(
+            "Abmelden?",
+            "Deine gespeicherten Daten bleiben erhalten.",
+            "Abmelden",
+            "danger",
+            "logout"
+        )) return;
+
+        if (!isActiveAccount(userId, epoch) ||
+            busy ||
+            passkeyBusy ||
+            passwordBusy ||
+            mfaManageBusy ||
+            normalAuthBlocked) return;
 
         try {
 
@@ -991,12 +1372,27 @@ function entryFormHasChanges() {
     return entryFormBaseline !== null && entryFormSnapshot() !== entryFormBaseline;
 }
 
-function confirmEntryDiscard() {
-    return !entryFormHasChanges() || confirm("Ungespeicherte Arbeitszeit verwerfen?");
+async function confirmEntryDiscard() {
+
+    return !entryFormHasChanges() || await askConfirm(
+        "Ungespeicherte Arbeitszeit",
+        "Deine noch nicht gespeicherten Änderungen gehen verloren.",
+        "Änderungen verwerfen"
+    );
+
 }
 
-function openNewEntry(date = dateString(new Date())) {
-    if (!currentUser || busy || !confirmEntryDiscard()) return;
+async function openNewEntry(date = dateString(new Date())) {
+
+    if (!currentUser || busy || normalAuthBlocked) return;
+
+    const userId = currentUser.id;
+    const epoch = accountEpoch;
+
+    if (!await confirmEntryDiscard() ||
+        !isActiveAccount(userId, epoch) ||
+        busy ||
+        normalAuthBlocked) return;
     resetEntryForm(date);
     showPage("entries");
     $("work-date").focus({ preventScroll: true });
@@ -1268,13 +1664,19 @@ $("entry-form").addEventListener(
 
         if (overlapping) {
 
-            const confirmed = confirm(
-                "Diese Schicht überschneidet sich mit " +
-                "einer bereits erfassten Arbeitszeit. " +
-                "Trotzdem speichern?"
+                        const userId = currentUser?.id;
+            const epoch = accountEpoch;
+
+            const confirmed = await askConfirm(
+                "Arbeitszeit überschneidet sich",
+                "Diese Schicht überschneidet sich mit einer bereits erfassten Arbeitszeit. Trotzdem speichern?",
+                "Trotzdem speichern"
             );
 
-            if (!confirmed) return;
+            if (!confirmed ||
+                !isActiveAccount(userId, epoch) ||
+                busy ||
+                normalAuthBlocked) return;
 
         }
 
@@ -1326,13 +1728,24 @@ $("entry-form").addEventListener(
     }
 );
 
-function editEntry(id) {
+async function editEntry(id) {
+
+    if (!currentUser || busy || normalAuthBlocked ||
+        !entries.some(item => item.id === id)) return;
+
+    const userId = currentUser.id;
+    const epoch = accountEpoch;
+
+    if (!await confirmEntryDiscard() ||
+        !isActiveAccount(userId, epoch) ||
+        busy ||
+        normalAuthBlocked) return;
 
     const entry = entries.find(
         item => item.id === id
     );
 
-    if (!entry || busy || !confirmEntryDiscard()) return;
+    if (!entry) return;
 
     $("entry-id").value = entry.id;
 
@@ -1373,7 +1786,15 @@ async function deleteEntry(id) {
     const userId = currentUser?.id;
     const epoch = accountEpoch;
     if (!userId || busy || normalAuthBlocked || !entries.some(entry => entry.id === id)) return;
-    if (!confirm("Möchtest du diese Arbeitszeit in den Papierkorb verschieben? Du kannst sie innerhalb von 30 Tagen wiederherstellen.")) return;
+        if (!await askConfirm(
+        "Arbeitszeit löschen?",
+        "Die Arbeitszeit wird in den Papierkorb verschoben und kann innerhalb von 30 Tagen wiederhergestellt werden.",
+        "In den Papierkorb verschieben",
+        "danger",
+        "trash"
+    )) return;
+
+    if (!isActiveAccount(userId, epoch) || normalAuthBlocked || busy) return;
 
     const saved = await saveOperation(async () => {
         const count = await result(supabase.rpc("trash_work_entry", { p_entry_id: id }));
@@ -1387,7 +1808,23 @@ async function deleteEntry(id) {
 
 $("cancel-edit").addEventListener(
     "click",
-    () => { if (!busy && confirmEntryDiscard()) resetEntryForm(); }
+        async () => {
+
+        if (!currentUser || busy || normalAuthBlocked) return;
+
+        const userId = currentUser.id;
+        const epoch = accountEpoch;
+
+        if (await confirmEntryDiscard() &&
+            isActiveAccount(userId, epoch) &&
+            !busy &&
+            !normalAuthBlocked) {
+
+            resetEntryForm();
+
+        }
+
+    }
 );
 
 
@@ -1975,26 +2412,57 @@ async function editPayment(
     existing
 ) {
 
-    const input = prompt(
+        if (!currentUser || busy || normalAuthBlocked) return;
 
-        "Tatsächlich ausgezahlter Betrag in Euro.\n" +
-        "Zum Zurücksetzen der Auszahlung bitte OFFEN eingeben.",
+    const userId = currentUser.id;
+    const epoch = accountEpoch;
 
-        String(
-            existing?.amount ?? calculated.toFixed(2)
-        ).replace(".", ",")
+    const answer = await showAppDialog({
 
-    );
+        type: "payment",
 
-    if (input === null) return;
+        title: existing?.paid
+            ? "Auszahlung bearbeiten"
+            : "Auszahlung erfassen",
 
-    if (input.trim().toUpperCase() === "OFFEN") {
+        description:
+            `${monthNames[month - 1]} ${year} – tatsächlich ausgezahlten Lohn erfassen.`,
 
-        if (!existing) return;
+        confirmText: "Auszahlung speichern",
+
+        tone: "success",
+        icon: "wallet",
+
+        calculated,
+
+        amount: Number(
+            existing?.amount ?? calculated
+        ).toFixed(2),
+
+        date: existing?.payment_date ||
+            dateString(new Date()),
+
+        canReset: Boolean(existing?.paid)
+
+    });
+
+    if (!answer || !isActiveAccount(userId, epoch) || normalAuthBlocked || busy) return;
+
+    if (answer.reset) {
+
+        if (!existing || !await askConfirm(
+            "Auszahlung zurücksetzen?",
+            "Die Auszahlung wird wieder als offen markiert.",
+            "Zurücksetzen",
+            "warning",
+            "restore"
+        )) return;
+
+        if (!isActiveAccount(userId, epoch) || normalAuthBlocked) return;
 
         await saveOperation(
 
-            async userId => {
+            async uid => {
 
                 await result(
                     supabase
@@ -2004,7 +2472,7 @@ async function editPayment(
                             payment_date: null
                         })
                         .eq("id", existing.id)
-                        .eq("user_id", userId)
+                        .eq("user_id", uid)
                 );
 
             },
@@ -2017,50 +2485,9 @@ async function editPayment(
 
     }
 
-    const amount = Number(
-        input.trim().replace(",", ".")
-    );
-
-    if (
-        !input.trim() ||
-        !Number.isFinite(amount) ||
-        amount < 0
-    ) {
-
-        showMessage(
-            "Bitte einen gültigen Betrag eingeben.",
-            "error"
-        );
-
-        return;
-
-    }
-
-    const paymentDate = prompt(
-
-        "Auszahlungsdatum (JJJJ-MM-TT)",
-
-        existing?.payment_date ||
-        dateString(new Date())
-
-    );
-
-    if (paymentDate === null) return;
-
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate)) {
-
-        showMessage(
-            "Bitte ein gültiges Datum eingeben.",
-            "error"
-        );
-
-        return;
-
-    }
-
     await saveOperation(
 
-        async userId => {
+        async uid => {
 
             await result(
 
@@ -2068,12 +2495,12 @@ async function editPayment(
                     .from("payments")
                     .upsert({
 
-                        user_id: userId,
+                        user_id: uid,
                         year,
                         month,
-                        amount,
+                        amount: answer.amount,
                         paid: true,
-                        payment_date: paymentDate
+                        payment_date: answer.date
 
                     }, {
 
@@ -2740,21 +3167,22 @@ $("backup-file").addEventListener(
 
             }
 
-            const confirmed = confirm(
-
-                "Datensicherung wiederherstellen?\n\n" +
+                const confirmed = await askConfirm(
+                "Datensicherung wiederherstellen?",
 
                 `${backup.entries.length} Arbeitszeiten\n` +
-
                 `${backup.payments.length} Auszahlungen\n\n` +
 
                 "Fehlende Einträge werden ergänzt. " +
                 "Vorhandene Einträge und Einstellungen bleiben erhalten. " +
-                "Arbeitszeiten im Papierkorb werden übersprungen."
+                "Arbeitszeiten im Papierkorb werden übersprungen.",
 
+                "Wiederherstellen",
+                "warning",
+                "restore"
             );
 
-            if (!confirmed) return;
+            if (!confirmed || !isActiveAccount(userId, epoch) || normalAuthBlocked) return;
 
             await saveOperation(
 
@@ -3356,9 +3784,21 @@ $("avatar-remove-button").addEventListener("click", async () => {
     if (!canEditAvatar() || !$("avatar-dialog").open ||
         !ownedAvatarPath(settings.avatar_path, currentUser.id)) return;
 
-    if (!confirm("Möchtest du dein Profilbild entfernen?")) return;
+        const userId = currentUser.id;
+    const epoch = accountEpoch;
+    const path = settings.avatar_path;
 
     closeAvatarDialog();
+
+    if (!await askConfirm(
+        "Profilbild entfernen?",
+        "Dein Profilbild wird entfernt und durch deine Initialen ersetzt.",
+        "Profilbild entfernen",
+        "danger",
+        "trash"
+    )) return;
+
+    if (!isActiveAccount(userId, epoch) || !canEditAvatar() || settings.avatar_path !== path) return;
 
     await changeAvatar(null);
 });
@@ -3386,16 +3826,47 @@ async function loadPasskeys() {
             info.append(node("strong", "", key.friendly_name || "Passkey"));
             if (key.created_at) info.append(node("p", "entry-meta", "Erstellt: " +
                 new Date(key.created_at).toLocaleDateString("de-DE")));
-            item.append(info, actionButton("Umbenennen", "button secondary", () => {
+                        item.append(info, actionButton("Umbenennen", "button secondary", async () => {
+
                 if (!isActiveAccount(userId, epoch) || passkeyBusy || busy || passwordBusy || mfaManageBusy) return;
-                const name = prompt("Name des Passkeys", key.friendly_name || "Passkey")?.trim();
-                if (name && name.length <= 120) runPasskeyAction(() =>
-                    supabase.auth.passkey.update({ passkeyId: key.id, friendlyName: name }), "Passkey umbenannt.");
-            }), actionButton("Entfernen", "button danger", () => {
-                if (!isActiveAccount(userId, epoch) || passkeyBusy || busy || passwordBusy || mfaManageBusy) return;
-                if (confirm("Diesen Passkey wirklich entfernen? Die Passwortanmeldung bleibt möglich.")) {
-                    runPasskeyAction(() => supabase.auth.passkey.delete({ passkeyId: key.id }), "Passkey entfernt.");
+
+                const name = await askText(
+                    "Passkey umbenennen",
+                    "Name des Passkeys",
+                    key.friendly_name || "Passkey"
+                );
+
+                if (name && isActiveAccount(userId, epoch) && !normalAuthBlocked) {
+                    runPasskeyAction(() =>
+                        supabase.auth.passkey.update({
+                            passkeyId: key.id,
+                            friendlyName: name
+                        }),
+                        "Passkey umbenannt."
+                    );
                 }
+
+            }), actionButton("Entfernen", "button danger", async () => {
+
+                if (!isActiveAccount(userId, epoch) || passkeyBusy || busy || passwordBusy || mfaManageBusy) return;
+
+                if (await askConfirm(
+                    "Passkey entfernen?",
+                    "Die Passwortanmeldung bleibt möglich.",
+                    "Entfernen",
+                    "danger",
+                    "shield"
+                ) && isActiveAccount(userId, epoch) && !normalAuthBlocked) {
+
+                    runPasskeyAction(() =>
+                        supabase.auth.passkey.delete({
+                            passkeyId: key.id
+                        }),
+                        "Passkey entfernt."
+                    );
+
+                }
+
             }));
             list.append(item);
         }
@@ -3773,7 +4244,15 @@ $("recovery-reset-form").addEventListener("submit", async event => {
 
 $("recovery-cancel-button").addEventListener("click", async () => {
     if (!recoveryRoute || recoveryBusy) return;
-    if (!recoveryFinished && recoveryUserId && !confirm("Möchtest du die Passwort-Wiederherstellung abbrechen?")) return;
+        const userId = recoveryUserId;
+
+    if (!recoveryFinished && recoveryUserId && !await askConfirm(
+        "Passwort-Wiederherstellung abbrechen?",
+        "Möchtest du die Passwort-Wiederherstellung wirklich abbrechen?",
+        "Wiederherstellung abbrechen"
+    )) return;
+
+    if (recoveryBusy || recoveryUserId !== userId) return;
     setRecoveryBusy(true);
     $("recovery-reset-form").reset();
     try {
@@ -3917,7 +4396,15 @@ $("invite-setup-form")?.addEventListener("submit", async event => {
 
 async function leaveInvitation() {
     if (!inviteRoute || inviteBusy) return;
-    if (inviteUserId && !inviteFinished && !confirm("Möchtest du die Kontoeinrichtung abbrechen? Die Einladung wurde bereits angenommen. Du kannst anschließend die Passwort-Wiederherstellung verwenden.")) return;
+        const userId = inviteUserId;
+
+    if (inviteUserId && !inviteFinished && !await askConfirm(
+        "Kontoeinrichtung abbrechen?",
+        "Die Einladung wurde bereits angenommen. Du kannst anschließend die Passwort-Wiederherstellung verwenden.",
+        "Einrichtung abbrechen"
+    )) return;
+
+    if (inviteBusy || inviteUserId !== userId) return;
     setInviteBusy(true);
     inviteTokenHash = null;
     $("invite-setup-form").reset();
@@ -3974,6 +4461,8 @@ function clearMfaChallenge() {
 
 function lockNormalAuth() {
     normalAuthBlocked = true;
+
+    finishAppDialog(null);
     closeAvatarDialog();
     avatarSelection = null;
     $("avatar-file").value = "";
@@ -4208,9 +4697,22 @@ async function loadMfaSettings() {
             const info = node("div");
             info.append(node("strong", "", factor.friendly_name || "Authenticator"),
                 node("p", "entry-meta", verified ? "Bestätigt" : "Einrichtung nicht abgeschlossen"));
-            item.append(info, actionButton(verified && count === 1 ? "2FA deaktivieren" : "Entfernen", "button danger", () => {
+                        item.append(info, actionButton(verified && count === 1 ? "2FA deaktivieren" : "Entfernen", "button danger", async () => {
                 if (!isActiveAccount(userId, epoch) || mfaEnrollment) return;
-                if (!confirm(verified && count === 1 ? "Möchtest du die Zwei-Faktor-Authentifizierung deaktivieren?" : "Diesen Authenticator entfernen?")) return;
+
+                const disable = verified && count === 1;
+
+                if (!await askConfirm(
+                    disable ? "2FA deaktivieren?" : "Authenticator entfernen?",
+                    disable
+                        ? "Dein Konto verliert den zusätzlichen Schutz durch die Zwei-Faktor-Authentifizierung."
+                        : "Möchtest du diesen Authenticator entfernen?",
+                    disable ? "2FA deaktivieren" : "Entfernen",
+                    "danger",
+                    "shield"
+                )) return;
+
+                if (!isActiveAccount(userId, epoch) || normalAuthBlocked || mfaEnrollment) return;
                 runMfaManagement(async () => {
                     await result(supabase.auth.mfa.unenroll({ factorId: factor.id }));
                     if (verified) await result(supabase.auth.refreshSession());
@@ -4260,10 +4762,19 @@ $("mfa-details")?.addEventListener("toggle", () => {
     if ($("mfa-details").open && currentUser) loadMfaSettings();
 });
 
-$("mfa-start-button")?.addEventListener("click", () => {
-    if (!currentUser || mfaEnrollment || mfaManageBusy) return;
-    const name = prompt("Name des Authenticators", "Authenticator " + new Date().toLocaleString("de-DE"))?.trim();
-    if (!name || name.length > 120) return;
+$("mfa-start-button")?.addEventListener("click", async () => {
+    if (!currentUser || mfaEnrollment || mfaManageBusy || normalAuthBlocked) return;
+
+    const userId = currentUser.id;
+    const epoch = accountEpoch;
+
+    const name = await askText(
+        "Authenticator einrichten",
+        "Name des Authenticators",
+        "Authenticator " + new Date().toLocaleString("de-DE")
+    );
+
+    if (!name || !isActiveAccount(userId, epoch) || normalAuthBlocked || mfaEnrollment) return;
     runMfaManagement(async active => {
         const data = await result(supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: name, issuer: "Arbeitszeiterfassung" }));
         if (!active()) return;
@@ -4619,10 +5130,21 @@ async function runTrashAction(restore, id = null) {
     const question = restore
         ? `Möchtest du ${target} wiederherstellen?`
         : `Möchtest du ${target} endgültig löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.`;
-    if (!confirm(question)) return;
-
-    const userId = currentUser.id;
+        const userId = currentUser.id;
     const epoch = accountEpoch;
+
+    if (!await askConfirm(
+        restore ? "Arbeitszeiten wiederherstellen?" : "Endgültig löschen?",
+        question,
+        restore ? "Wiederherstellen" : "Endgültig löschen",
+        restore ? "success" : "danger",
+        restore ? "restore" : "trash"
+    )) return;
+
+    if (!isActiveAccount(userId, epoch) || trashControlsDisabled() || busy ||
+        mfaManageBusy || passkeyBusy || passwordBusy) return;
+
+    if (!trashEntries.length || (id && !trashEntries.some(entry => entry.id === id))) return;
     const pending = { userId, epoch };
     pendingTrash = pending;
     renderTrash();
