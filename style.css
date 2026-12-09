@@ -3443,9 +3443,9 @@ form > .button.primary {
     display: none;
 }
 
-/* ==========================================
-   41. PASSWORT-WIEDERHERSTELLUNG
-   ========================================== */
+/* ====================================================
+   41. PASSWORT-WIEDERHERSTELLUNG UND KONTOEINRICHTUNG
+   ==================================================== */
 
 .login-card .auth-link {
     display: block;
@@ -3503,13 +3503,17 @@ form > .button.primary {
 }
 
 #recovery-request-form,
-#recovery-reset-form {
+#recovery-reset-form,
+#invite-accept-form,
+#invite-setup-form {
     min-width: 0;
     animation: fade-in 200ms ease;
 }
 
 #recovery-request-message,
-#recovery-reset-message {
+#recovery-reset-message,
+#invite-accept-message,
+#invite-setup-message {
     padding: 12px;
 
     background: var(--primary-soft);
@@ -3524,23 +3528,43 @@ form > .button.primary {
 }
 
 #recovery-request-message.success,
-#recovery-reset-message.success {
+#recovery-reset-message.success,
+#invite-accept-message.success,
+#invite-setup-message.success {
     background: var(--success-soft);
     color: var(--success);
 }
 
 #recovery-request-message.error,
-#recovery-reset-message.error {
+#recovery-reset-message.error,
+#invite-accept-message.error,
+#invite-setup-message.error {
     background: var(--danger-soft);
     color: var(--danger);
 }
 
 #recovery-request-submit,
 #recovery-reset-submit,
-#recovery-cancel-button {
+#recovery-cancel-button,
+#invite-accept-submit,
+#invite-setup-submit,
+#invite-cancel-button {
     min-height: 48px;
     white-space: normal;
     overflow-wrap: anywhere;
+}
+
+/* E-MAIL-ADRESSE BEI DER KONTOEINRICHTUNG */
+
+#invite-email[readonly] {
+    background: var(--surface-secondary);
+    color: var(--text-secondary);
+    cursor: default;
+}
+
+#invite-email[readonly]:focus {
+    border-color: var(--border);
+    box-shadow: none;
 }
 
 @media (max-width: 360px) {
