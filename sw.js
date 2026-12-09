@@ -1,12 +1,12 @@
 // 01. CACHE-KONFIGURATION
 
-const CACHE_NAME = "arbeitszeit-v6.6";
+const CACHE_NAME = "arbeitszeit-v6.7";
 
 const APP_FILES = [
     "./",
     "./index.html",
-    "./style.css?v=6.6",
-    "./app.js?v=6.6",
+    "./style.css?v=6.7",
+    "./app.js?v=6.7",
     "./config.js",
     "./manifest.json",
     "./icons/icon-192.png",
@@ -20,7 +20,12 @@ self.addEventListener("install", event => {
 
     event.waitUntil(
         caches.open(CACHE_NAME)
-            .then(cache => cache.addAll(APP_FILES))
+            .then(cache => cache.addAll(
+                APP_FILES.map(file => new Request(
+                    new URL(file, self.registration.scope),
+                    { cache: "reload" }
+                ))
+            ))
             .then(() => self.skipWaiting())
     );
 
