@@ -107,7 +107,15 @@ let avatarLoadedPath = null;
 let avatarRequest = null;
 let passkeyListRequest = null;
 let entryFormBaseline = null;
-
+let authRevision = 0;
+let normalSession = null;
+let normalAuthChecking = false;
+let normalAuthBlocked = false;
+let mfaChallenge = null;
+let mfaCodeBusy = false;
+let mfaManageBusy = false;
+let mfaEnrollment = null;
+let mfaListRequest = null;
 let messageTimeout;
 
 const monthNames = [
@@ -174,6 +182,10 @@ function errorText(error, fallback = "Ein unerwarteter Fehler ist aufgetreten. B
     }
 
     const messages = {
+        mfa_verification_failed: "Der Sicherheitscode ist falsch. Bitte verwende einen aktuellen Code.",
+        mfa_challenge_expired: "Der Sicherheitscode ist abgelaufen. Bitte versuche es erneut.",
+        mfa_factor_not_found: "Dieser Authenticator ist nicht mehr verfügbar.",
+        insufficient_aal: "Bitte bestätige zuerst deine Anmeldung mit dem Sicherheitscode.",
         weak_password: "Das neue Passwort erfüllt die Sicherheitsanforderungen nicht.",
         email_not_confirmed: "Die E-Mail-Adresse wurde noch nicht bestätigt.",
         email_address_invalid: "Bitte eine gültige E-Mail-Adresse eingeben.",
@@ -473,7 +485,7 @@ function setLoginBusy(value) {
 
 $("login-form").addEventListener("submit", async event => {
     event.preventDefault();
-    if (loginBusy || authLinkRoute || $("login-form").hidden) return;
+    if (loginBusy || normalAuthChecking || mfaChallenge || authLinkRoute || $("login-form").hidden) return;
     setLoginBusy(true);
     loginMessage("");
     try {
@@ -490,7 +502,7 @@ $("login-form").addEventListener("submit", async event => {
 });
 
 $("passkey-login-button").addEventListener("click", async () => {
-    if (loginBusy || authLinkRoute || $("login-form").hidden || !supportsPasskeys()) return;
+    if (loginBusy || normalAuthChecking || mfaChallenge || authLinkRoute || $("login-form").hidden || !supportsPasskeys()) return;
     setLoginBusy(true);
     loginMessage("");
     try {
@@ -512,6 +524,9 @@ async function activateUser(user) {
     if (user && currentUser?.id === user.id) {
         currentUser = user;
         $("account-email").textContent = user.email || "";
+        $("app").hidden = false;
+        $("floating-add-button").hidden = false;
+        $("login-screen").hidden = true;
         return;
     }
 
@@ -564,25 +579,15 @@ async function activateUser(user) {
     }
 }
 
-supabase.auth.onAuthStateChange(
-    (event, session) => {
-        if (authLinkRoute) return;
-
-        setTimeout(() => {
-            if (session?.user || currentUser) showAuthView("login");
-            activateUser(session?.user || null)
-                .catch(error => {
-                    loginMessage(errorText(error, "Benutzerkonto konnte nicht geladen werden."));
-                });
-        }, 0);
-    }
-);
+supabase.auth.onAuthStateChange((event, session) => {
+    if (!authLinkRoute) scheduleNormalAuth(session);
+});
 
 $("logout-button").addEventListener(
     "click",
     async () => {
 
-        if (busy || passkeyBusy || passwordBusy) {
+        if (busy || passkeyBusy || passwordBusy || mfaManageBusy) {
             showMessage("Bitte den laufenden Vorgang abschließen.", "error");
             return;
         }
@@ -638,7 +643,7 @@ async function loadAll(table, userId) {
 
 async function refreshData(force = false) {
 
-    if (!currentUser) return false;
+    if (!currentUser || normalAuthBlocked) return false;
 
     if (busy && !force) return false;
 
@@ -684,7 +689,7 @@ async function refreshData(force = false) {
 
             ]);
 
-            if (!isActiveAccount(userId, epoch)) {
+            if (!isActiveAccount(userId, epoch) || normalAuthBlocked) {
                 return false;
             }
 
@@ -750,7 +755,7 @@ async function refreshData(force = false) {
 
 async function saveOperation(operation, message) {
 
-    if (busy || !currentUser) return false;
+    if (busy || !currentUser || mfaManageBusy || normalAuthBlocked) return false;
 
     if (!navigator.onLine) {
 
@@ -774,8 +779,8 @@ async function saveOperation(operation, message) {
             await refreshPromise;
         }
 
-        if (!isActiveAccount(userId, epoch)) {
-            throw new AppError("Benutzer nicht mehr angemeldet.");
+        if (!isActiveAccount(userId, epoch) || normalAuthBlocked) {
+            throw new AppError("Bitte bestätige zuerst deine Anmeldung erneut.");
         }
 
         await operation(userId);
@@ -803,45 +808,24 @@ async function saveOperation(operation, message) {
 
 }
 
-window.addEventListener("online", () => {
-    refreshData();
-});
+window.addEventListener("online", recheckNormalAuth);
 
 window.addEventListener("offline", () => {
-
-    updateSync(
-        "Offline – Änderungen können nicht gespeichert werden",
-        "offline"
-    );
-
+    updateSync("Offline – Änderungen können nicht gespeichert werden", "offline");
 });
 
-document.addEventListener(
-    "visibilitychange",
-    () => {
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) recheckNormalAuth();
+});
 
-        if (!document.hidden) {
-            refreshData();
-        }
-
-    }
-);
-
-window.addEventListener("focus", () => {
-    refreshData();
+window.addEventListener("focus", recheckNormalAuth);
+window.addEventListener("pageshow", () => {
+    if (!document.hidden) recheckNormalAuth();
 });
 
 setInterval(() => {
-
-    if (!document.hidden && currentUser) {
-        refreshData();
-    }
-
+    if (!document.hidden && normalSession) recheckNormalAuth();
 }, 30000);
-
-window.addEventListener("pageshow", () => {
-    if (!document.hidden) refreshData();
-});
 
 // ECHTZEITSYNCHRONISIERUNG DER BENUTZEREINSTELLUNGEN
 
@@ -858,10 +842,10 @@ function stopSettingsRealtime() {
 }
 
 function startSettingsRealtime(userId, epoch) {
-    if (authLinkRoute || !isActiveAccount(userId, epoch)) return;
+    if (authLinkRoute || normalAuthBlocked || !isActiveAccount(userId, epoch)) return;
     stopSettingsRealtime();
     try {
-        const channel = supabase.channel(`settings-${userId}-${epoch}`);
+        const channel = supabase.channel(`settings-${userId}-${epoch}-${crypto.randomUUID()}`);
         settingsRealtimeChannel = channel;
         const active = () => settingsRealtimeChannel === channel && isActiveAccount(userId, epoch);
         const schedule = () => {
@@ -3034,6 +3018,7 @@ function resetAccountUI() {
     for (const id of ["profile-details", "passkey-details", "password-details"]) $(id).open = false;
     for (const id of ["profile-message", "passkey-message", "password-message"]) accountMessage(id);
     $("passkey-list").replaceChildren();
+    resetMfaSettings();
     $("avatar-file").value = "";
     $("avatar-remove-button").hidden = true;
     $("account-name").textContent = "Name noch nicht hinterlegt";
@@ -3240,12 +3225,12 @@ async function loadPasskeys() {
             if (key.created_at) info.append(node("p", "entry-meta", "Erstellt: " +
                 new Date(key.created_at).toLocaleDateString("de-DE")));
             item.append(info, actionButton("Umbenennen", "button secondary", () => {
-                if (!isActiveAccount(userId, epoch) || passkeyBusy || busy || passwordBusy) return;
+                if (!isActiveAccount(userId, epoch) || passkeyBusy || busy || passwordBusy || mfaManageBusy) return;
                 const name = prompt("Name des Passkeys", key.friendly_name || "Passkey")?.trim();
                 if (name && name.length <= 120) runPasskeyAction(() =>
                     supabase.auth.passkey.update({ passkeyId: key.id, friendlyName: name }), "Passkey umbenannt.");
             }), actionButton("Entfernen", "button danger", () => {
-                if (!isActiveAccount(userId, epoch) || passkeyBusy || busy || passwordBusy) return;
+                if (!isActiveAccount(userId, epoch) || passkeyBusy || busy || passwordBusy || mfaManageBusy) return;
                 if (confirm("Diesen Passkey wirklich entfernen? Die Passwortanmeldung bleibt möglich.")) {
                     runPasskeyAction(() => supabase.auth.passkey.delete({ passkeyId: key.id }), "Passkey entfernt.");
                 }
@@ -3262,7 +3247,7 @@ async function loadPasskeys() {
 }
 
 async function runPasskeyAction(operation, message) {
-    if (!currentUser || passkeyBusy || passwordBusy || busy) return;
+    if (!currentUser || passkeyBusy || passwordBusy || busy || mfaManageBusy || normalAuthBlocked) return;
     const userId = currentUser.id;
     const epoch = accountEpoch;
     passkeyBusy = true;
@@ -3303,7 +3288,7 @@ $("password-form").addEventListener("input", () => {
 
 $("password-form").addEventListener("submit", async event => {
     event.preventDefault();
-    if (!currentUser || passwordBusy || passkeyBusy || busy) return;
+    if (!currentUser || passwordBusy || passkeyBusy || busy || mfaManageBusy || normalAuthBlocked) return;
     accountMessage("password-message");
     const userId = currentUser.id;
     const epoch = accountEpoch;
@@ -3450,6 +3435,8 @@ function showAuthView(view) {
     $("recovery-reset-form").hidden = view !== "reset";
     if ($("invite-accept-form")) $("invite-accept-form").hidden = view !== "invite-accept";
     if ($("invite-setup-form")) $("invite-setup-form").hidden = view !== "invite-setup";
+    if ($("mfa-code-form")) $("mfa-code-form").hidden = view !== "mfa";
+    if ($("mfa-retry-form")) $("mfa-retry-form").hidden = view !== "mfa-retry";
     $("login-description").textContent = "Deine persönliche Arbeitszeiterfassung";
 }
 
@@ -3476,7 +3463,7 @@ function setRecoveryBusy(value) {
 }
 
 $("forgot-password-button").addEventListener("click", () => {
-    if (authLinkRoute || loginBusy || recoveryBusy || currentUser) return;
+    if (authLinkRoute || loginBusy || normalAuthChecking || mfaChallenge || recoveryBusy || currentUser) return;
     $("recovery-email").value = $("login-email").value.trim();
     $("login-password").value = "";
     loginMessage("");
@@ -3498,7 +3485,7 @@ $("recovery-email").addEventListener("input", () => recoveryMessage("recovery-re
 $("recovery-request-form").noValidate = true;
 $("recovery-request-form").addEventListener("submit", async event => {
     event.preventDefault();
-    if (authLinkRoute || recoveryBusy || loginBusy || currentUser || event.currentTarget.hidden) return;
+    if (authLinkRoute || recoveryBusy || loginBusy || normalAuthChecking || mfaChallenge || currentUser || event.currentTarget.hidden) return;
     const input = $("recovery-email");
     input.value = input.value.trim();
     if (!input.value || !input.validity.valid) {
@@ -3528,6 +3515,13 @@ $("recovery-request-form").addEventListener("submit", async event => {
     }
 });
 
+function completeRecoveryAccess(user) {
+    recoveryUserId = user.id;
+    showAuthView("reset");
+    $("login-description").textContent = `Passwort zurücksetzen für ${user.email || "dein Benutzerkonto"}`;
+    recoveryMessage("recovery-reset-message");
+}
+
 async function startRecovery() {
     showAuthView("reset");
     $("app").hidden = true;
@@ -3544,9 +3538,9 @@ async function startRecovery() {
         if (!data?.session || !verified?.user?.id || verified.user.id !== data.session.user.id) {
             throw new AppError("Der Wiederherstellungslink konnte nicht bestätigt werden.");
         }
-        recoveryUserId = verified.user.id;
-        $("login-description").textContent = `Passwort zurücksetzen für ${verified.user.email || "dein Benutzerkonto"}`;
-        recoveryMessage("recovery-reset-message");
+        const factors = await getMfaDecision(data.session);
+        if (factors) showMfaChallenge("recovery", verified.user, factors);
+        else completeRecoveryAccess(verified.user);
     } catch (error) {
         recoveryUserId = null;
         recoveryMessage("recovery-reset-message", error instanceof AppError ? error.message :
@@ -3777,6 +3771,373 @@ async function leaveInvitation() {
 
 $("invite-back-button")?.addEventListener("click", leaveInvitation);
 $("invite-cancel-button")?.addEventListener("click", leaveInvitation);
+
+// ==========================================
+// 23B. ZWEI-FAKTOR-AUTHENTIFIZIERUNG
+// ==========================================
+
+async function getMfaLevel(session) {
+    if (!session?.user?.id || !session.access_token) {
+        throw new AppError("Bitte melde dich erneut an.");
+    }
+    const level = await result(supabase.auth.mfa.getAuthenticatorAssuranceLevel(session.access_token));
+    if (!["aal1", "aal2"].includes(level?.currentLevel) ||
+        !["aal1", "aal2"].includes(level?.nextLevel)) {
+        throw new AppError("Die Sicherheitsstufe konnte nicht bestimmt werden.");
+    }
+    return level;
+}
+
+async function getMfaDecision(session) {
+    const level = await getMfaLevel(session);
+    if (level.currentLevel === "aal2" || level.nextLevel === "aal1") return null;
+    const factors = await result(supabase.auth.mfa.listFactors());
+    const verified = factors.all.filter(f => f.factor_type === "totp" && f.status === "verified");
+    if (!verified.length) throw new AppError("Kein unterstützter Sicherheitsfaktor verfügbar. Bitte wende dich an den Administrator.");
+    return verified;
+}
+
+function setMfaCodeBusy(value) {
+    mfaCodeBusy = value;
+    if (!$("mfa-code-form")) return;
+    Array.from($("mfa-code-form").elements).forEach(control => control.disabled = value);
+}
+
+function clearMfaChallenge() {
+    mfaChallenge = null;
+    $("mfa-code-form")?.reset();
+    $("mfa-factor-choice")?.replaceChildren();
+    if ($("mfa-code-message")) recoveryMessage("mfa-code-message");
+}
+
+function lockNormalAuth() {
+    normalAuthBlocked = true;
+    $("app").hidden = true;
+    $("floating-add-button").hidden = true;
+    $("login-screen").hidden = false;
+    stopSettingsRealtime();
+    hidePasswordFields();
+    $("password-form").reset();
+    clearMfaEnrollment();
+}
+
+function showMfaChallenge(mode, user, factors) {
+    if (!$("mfa-code-form")) throw new AppError("Bitte aktualisiere die Anwendung.");
+    const choice = $("mfa-factor-choice");
+    const previous = mfaChallenge?.userId === user.id ? choice.value : "";
+    choice.replaceChildren(...factors.map(f => new Option(f.friendly_name || "Authenticator", f.id)));
+    if (factors.some(f => f.id === previous)) choice.value = previous;
+    if (mfaChallenge?.userId !== user.id || mfaChallenge?.mode !== mode) {
+        $("mfa-code").value = "";
+        recoveryMessage("mfa-code-message");
+        mfaChallenge = { mode, userId: user.id };
+    }
+    $("app").hidden = true;
+    $("floating-add-button").hidden = true;
+    $("login-screen").hidden = false;
+    showAuthView("mfa");
+    $("login-description").textContent = user.email || "Sicherheitsbestätigung";
+    setMfaCodeBusy(mfaCodeBusy);
+}
+
+function scheduleNormalAuth(session) {
+    if (authLinkRoute) return;
+    normalSession = session || null;
+    const revision = ++authRevision;
+    normalAuthChecking = true;
+    if (!session?.user || currentUser?.id !== session.user.id) lockNormalAuth();
+    setTimeout(() => checkNormalAuth(session, revision), 0);
+}
+
+async function checkNormalAuth(session, revision) {
+    if (revision !== authRevision) return;
+    try {
+        if (!session?.user) {
+            const needsLogin = currentUser || mfaChallenge ||
+                ($("mfa-retry-form") && !$("mfa-retry-form").hidden) ||
+                ($("mfa-code-form") && !$("mfa-code-form").hidden);
+            clearMfaChallenge();
+            if (needsLogin) {
+                showAuthView("login");
+                await activateUser(null);
+            }
+            if (revision === authRevision) normalAuthBlocked = false;
+            return;
+        }
+        if (currentUser && currentUser.id !== session.user.id) await activateUser(null);
+        if (revision !== authRevision) return;
+        const factors = await getMfaDecision(session);
+        if (revision !== authRevision) return;
+        if (factors) {
+            lockNormalAuth();
+            showMfaChallenge("normal", session.user, factors);
+            return;
+        }
+        clearMfaChallenge();
+        showAuthView("login");
+        loginMessage("");
+        const alreadyActive = currentUser?.id === session.user.id;
+        normalAuthBlocked = false;
+        await activateUser(session.user);
+        if (revision !== authRevision) return;
+        updateMfaControls();
+        if (alreadyActive && revision === authRevision && !normalAuthBlocked) {
+            if (!settingsRealtimeChannel) startSettingsRealtime(session.user.id, accountEpoch);
+            if (!mfaManageBusy) refreshData();
+        }
+    } catch (error) {
+        if (revision !== authRevision) return;
+        // Nur sperren: Arbeitszeitentwurf und Einstellungen bleiben im Speicher.
+        lockNormalAuth();
+        clearMfaChallenge();
+        if ($("mfa-retry-form")) {
+            showAuthView("mfa-retry");
+            recoveryMessage("mfa-retry-message", errorText(error, "Sicherheitsprüfung fehlgeschlagen. Bitte versuche es erneut."), "error");
+        } else {
+            showAuthView("login");
+            loginMessage(errorText(error, "Bitte aktualisiere die Anwendung."));
+        }
+    } finally {
+        if (revision === authRevision) normalAuthChecking = false;
+    }
+}
+
+function recheckNormalAuth() {
+    if (authLinkRoute || !normalSession || normalAuthChecking || mfaManageBusy ||
+        loginBusy || mfaCodeBusy || mfaChallenge || busy || passkeyBusy || passwordBusy) return;
+    if (!navigator.onLine) {
+        if (!normalAuthBlocked) refreshData();
+        else if ($("mfa-retry-form") && !$("mfa-retry-form").hidden)
+            recoveryMessage("mfa-retry-message", "Bitte überprüfe deine Internetverbindung.", "error");
+        return;
+    }
+    scheduleNormalAuth(normalSession);
+}
+
+$("mfa-retry-form")?.addEventListener("submit", event => {
+    event.preventDefault();
+    recheckNormalAuth();
+});
+
+$("mfa-retry-cancel")?.addEventListener("click", async () => {
+    if (normalAuthChecking || mfaCodeBusy) return;
+    try {
+        await result(supabase.auth.signOut({ scope: "local" }));
+        scheduleNormalAuth(null);
+    } catch (error) {
+        recoveryMessage("mfa-retry-message", errorText(error, "Abmeldung fehlgeschlagen."), "error");
+    }
+});
+
+function readMfaCode(id) {
+    const code = $(id).value.trim();
+    if (!/^\d{6}$/.test(code)) throw new AppError("Bitte gib einen sechsstelligen Sicherheitscode ein.");
+    return code;
+}
+
+$("mfa-code-form")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const pending = mfaChallenge;
+    if (!pending || mfaCodeBusy || event.currentTarget.hidden) return;
+    setMfaCodeBusy(true);
+    recoveryMessage("mfa-code-message");
+    try {
+        const code = readMfaCode("mfa-code");
+        const before = await result(supabase.auth.getSession());
+        if (before.session?.user.id !== pending.userId || mfaChallenge !== pending) {
+            throw new AppError("Die Sitzung ist nicht mehr gültig. Bitte melde dich erneut an.");
+        }
+        const level = await getMfaLevel(before.session);
+        if (mfaChallenge !== pending) return;
+        if (level.currentLevel !== "aal2") {
+            const factorId = $("mfa-factor-choice").value;
+            await result(supabase.auth.mfa.challengeAndVerify({ factorId, code }));
+        }
+        const { session } = await result(supabase.auth.getSession());
+        if (session?.user.id !== pending.userId || (await getMfaLevel(session)).currentLevel !== "aal2") {
+            throw new AppError("Die Sicherheitsbestätigung konnte nicht abgeschlossen werden.");
+        }
+        if (pending.mode === "recovery") {
+            const { user } = await result(supabase.auth.getUser());
+            if (user?.id !== pending.userId) throw new AppError("Die Wiederherstellungssitzung ist ungültig.");
+            clearMfaChallenge();
+            completeRecoveryAccess(user);
+            setRecoveryBusy(false);
+        } else if (mfaChallenge === pending && normalSession?.user.id === pending.userId) {
+            scheduleNormalAuth(session);
+        }
+    } catch (error) {
+        if (mfaChallenge?.userId === pending.userId) {
+            recoveryMessage("mfa-code-message", errorText(error, "Sicherheitsbestätigung fehlgeschlagen."), "error");
+        }
+    } finally {
+        $("mfa-code").value = "";
+        setMfaCodeBusy(false);
+    }
+});
+
+$("mfa-code-cancel")?.addEventListener("click", async () => {
+    if (!mfaChallenge || mfaCodeBusy) return;
+    const recovery = mfaChallenge.mode === "recovery";
+    setMfaCodeBusy(true);
+    try {
+        await result(supabase.auth.signOut({ scope: "local" }));
+        if (!recovery) scheduleNormalAuth(null);
+        else clearMfaChallenge();
+    } catch (error) {
+        if (!recovery) recoveryMessage("mfa-code-message", errorText(error, "Abmeldung fehlgeschlagen."), "error");
+    } finally {
+        setMfaCodeBusy(false);
+        if (recovery) window.location.replace(appUrl.href);
+    }
+});
+
+function clearMfaEnrollment() {
+    mfaEnrollment = null;
+    $("mfa-enroll-form")?.reset();
+    $("mfa-qr")?.removeAttribute("src");
+    if ($("mfa-secret")) $("mfa-secret").value = "";
+    if ($("mfa-enroll-form")) $("mfa-enroll-form").hidden = true;
+}
+
+function updateMfaControls() {
+    if (!$("mfa-start-button")) return;
+    const disabled = !currentUser || mfaManageBusy || normalAuthBlocked;
+    $("mfa-start-button").disabled = disabled || Boolean(mfaEnrollment);
+    $("mfa-factor-list").querySelectorAll("button").forEach(button => button.disabled = disabled || Boolean(mfaEnrollment));
+    Array.from($("mfa-enroll-form").elements).forEach(control => control.disabled = disabled);
+}
+
+function resetMfaSettings() {
+    mfaListRequest = null;
+    clearMfaEnrollment();
+    if (!$("mfa-details")) return;
+    $("mfa-details").open = false;
+    $("mfa-factor-list").replaceChildren();
+    $("mfa-status").textContent = "Noch nicht geprüft";
+    accountMessage("mfa-message");
+    updateMfaControls();
+}
+
+async function loadMfaSettings() {
+    const userId = currentUser?.id;
+    const epoch = accountEpoch;
+    if (!userId || !$("mfa-details")) return;
+    const request = {};
+    mfaListRequest = request;
+    try {
+        const { all } = await result(supabase.auth.mfa.listFactors());
+        if (mfaListRequest !== request || !isActiveAccount(userId, epoch)) return;
+        const factors = all.filter(f => f.factor_type === "totp");
+        const count = factors.filter(f => f.status === "verified").length;
+        $("mfa-status").textContent = count ? `Aktiviert (${count})` : "Nicht aktiviert";
+        const list = $("mfa-factor-list");
+        list.replaceChildren();
+        for (const factor of factors) {
+            const verified = factor.status === "verified";
+            const item = node("div", "passkey-item");
+            const info = node("div");
+            info.append(node("strong", "", factor.friendly_name || "Authenticator"),
+                node("p", "entry-meta", verified ? "Bestätigt" : "Einrichtung nicht abgeschlossen"));
+            item.append(info, actionButton(verified && count === 1 ? "2FA deaktivieren" : "Entfernen", "button danger", () => {
+                if (!isActiveAccount(userId, epoch) || mfaEnrollment) return;
+                if (!confirm(verified && count === 1 ? "Möchtest du die Zwei-Faktor-Authentifizierung deaktivieren?" : "Diesen Authenticator entfernen?")) return;
+                runMfaManagement(async () => {
+                    await result(supabase.auth.mfa.unenroll({ factorId: factor.id }));
+                    if (verified) await result(supabase.auth.refreshSession());
+                    return "Authenticator entfernt.";
+                });
+            }));
+            list.append(item);
+        }
+    } catch (error) {
+        if (mfaListRequest === request && isActiveAccount(userId, epoch)) {
+            $("mfa-status").textContent = "Status nicht verfügbar";
+            $("mfa-factor-list").replaceChildren();
+            accountMessage("mfa-message", errorText(error, "Authenticator konnten nicht geladen werden."), "error");
+        }
+    } finally {
+        if (mfaListRequest === request) mfaListRequest = null;
+        updateMfaControls();
+    }
+}
+
+async function runMfaManagement(operation) {
+    if (!currentUser || mfaManageBusy || busy || passkeyBusy || passwordBusy || normalAuthBlocked) return;
+    const userId = currentUser.id;
+    const epoch = accountEpoch;
+    const active = () => isActiveAccount(userId, epoch);
+    mfaManageBusy = true;
+    updateMfaControls();
+    accountMessage("mfa-message");
+    try {
+        const { session } = await result(supabase.auth.getSession());
+        if (!active() || session?.user.id !== userId || await getMfaDecision(session)) {
+            throw new AppError("Bitte bestätige zuerst deine Anmeldung erneut.");
+        }
+        if (!active()) return;
+        const message = await operation(active);
+        if (active() && message) accountMessage("mfa-message", message);
+    } catch (error) {
+        if (active()) accountMessage("mfa-message", errorText(error, "Authenticator-Vorgang fehlgeschlagen."), "error");
+    } finally {
+        if (active() && !normalAuthBlocked) await loadMfaSettings();
+        mfaManageBusy = false;
+        updateMfaControls();
+    }
+}
+
+$("mfa-details")?.addEventListener("toggle", () => {
+    if ($("mfa-details").open && currentUser) loadMfaSettings();
+});
+
+$("mfa-start-button")?.addEventListener("click", () => {
+    if (!currentUser || mfaEnrollment || mfaManageBusy) return;
+    const name = prompt("Name des Authenticators", "Authenticator " + new Date().toLocaleString("de-DE"))?.trim();
+    if (!name || name.length > 120) return;
+    runMfaManagement(async active => {
+        const data = await result(supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: name, issuer: "Arbeitszeiterfassung" }));
+        if (!active()) return;
+        mfaEnrollment = data.id;
+        const qr = data.totp?.qr_code || "";
+        if (!data.totp?.secret) {
+            clearMfaEnrollment();
+            throw new AppError("Einrichtungsdaten konnten nicht angezeigt werden. Entferne den unbestätigten Authenticator und versuche es erneut.");
+        }
+        const image = $("mfa-qr");
+        image.hidden = !/^data:image\/(svg\+xml|png)[;,]/i.test(qr);
+        if (!image.hidden) image.src = qr;
+        $("mfa-secret").value = data.totp.secret;
+        $("mfa-enroll-form").hidden = false;
+    });
+});
+
+$("mfa-enroll-form")?.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!mfaEnrollment) return;
+    runMfaManagement(async active => {
+        const code = readMfaCode("mfa-enroll-code");
+        await result(supabase.auth.mfa.challengeAndVerify({ factorId: mfaEnrollment, code }));
+        if (!active()) return;
+        clearMfaEnrollment();
+        const { session } = await result(supabase.auth.getSession());
+        if (session?.user.id !== currentUser?.id || (await getMfaLevel(session)).currentLevel !== "aal2") {
+            throw new AppError("Sicherheitsstufe konnte nicht bestätigt werden. Bitte melde dich erneut an.");
+        }
+        if (!active()) return;
+        return "Zwei-Faktor-Authentifizierung eingerichtet. Bewahre einen unabhängigen Ersatz-Authenticator auf.";
+    });
+});
+
+$("mfa-enroll-cancel")?.addEventListener("click", () => {
+    if (!mfaEnrollment) return;
+    runMfaManagement(async active => {
+        await result(supabase.auth.mfa.unenroll({ factorId: mfaEnrollment }));
+        if (!active()) return;
+        clearMfaEnrollment();
+        return "Einrichtung abgebrochen.";
+    });
+});
 
 // ==========================================
 // 24. LIVE-PASSWORTANFORDERUNGEN
