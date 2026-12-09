@@ -675,7 +675,39 @@
                     <div id="entries-list"></div>
 
                 </div>
+                <!-- PAPIERKORB -->
 
+                <div class="card trash-card">
+                    <details id="trash-details" class="trash-details">
+                        <summary class="trash-summary">
+                            <span class="trash-heading">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                                    <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>
+                                </svg>
+                                <span>Papierkorb</span>
+                            </span>
+                            <span id="trash-count" class="trash-count" role="status">–</span>
+                        </summary>
+
+                        <p class="trash-description">
+                            Gelöschte Arbeitszeiten können innerhalb von 30 Tagen wiederhergestellt werden.
+                            Danach werden sie automatisch endgültig gelöscht.
+                        </p>
+
+                        <div class="trash-actions">
+                            <button type="button" id="trash-restore-all" class="button secondary" disabled>
+                                Alle wiederherstellen
+                            </button>
+                            <button type="button" id="trash-empty" class="button danger" disabled>
+                                Papierkorb leeren
+                            </button>
+                        </div>
+
+                        <div id="trash-list">
+                            <p class="empty-state">Papierkorb noch nicht geladen.</p>
+                        </div>
+                    </details>
+                </div>
             </section>
 
 
