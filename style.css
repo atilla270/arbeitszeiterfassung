@@ -4356,3 +4356,296 @@ input.mfa-code-input:not([type="checkbox"]) {
     }
 
 }
+
+/* ==========================================
+   45. PAPIERKORB
+   ========================================== */
+
+/* PAPIERKORB-KOPFBEREICH */
+
+.trash-details {
+    min-width: 0;
+}
+
+.trash-summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    min-height: 44px;
+    padding: 4px 0;
+
+    color: var(--text);
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    border-radius: 8px;
+}
+
+.trash-summary::-webkit-details-marker {
+    display: none;
+}
+
+.trash-summary::marker {
+    content: "";
+}
+
+.trash-heading {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    gap: 10px;
+
+    font-size: 17px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.trash-heading svg {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    color: var(--text-secondary);
+}
+
+.trash-count {
+    flex-shrink: 0;
+    padding: 5px 10px;
+
+    background: var(--surface-secondary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.trash-summary::after {
+    content: "";
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    margin-right: 3px;
+
+    border-right: 2px solid var(--text-secondary);
+    border-bottom: 2px solid var(--text-secondary);
+    transform: rotate(-45deg);
+    transition: transform var(--transition);
+}
+
+.trash-details[open] > .trash-summary::after {
+    transform: rotate(45deg);
+}
+
+.trash-summary:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 4px;
+}
+
+/* BESCHREIBUNG UND SAMMELAKTIONEN */
+
+.trash-description {
+    margin-top: 12px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.trash-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 16px 0;
+}
+
+.trash-actions .button {
+    width: 100%;
+    min-width: 0;
+    padding: 10px 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+#trash-restore-all {
+    color: var(--primary);
+}
+
+#trash-empty {
+    color: var(--password-rule-unmet);
+}
+
+/* GELÖSCHTE ARBEITSZEITEN */
+
+#trash-list {
+    min-width: 0;
+    border-top: 1px solid var(--border);
+}
+
+#trash-list .trash-entry {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 12px;
+    padding: 16px 0;
+}
+
+#trash-list .trash-entry .entry-date {
+    background: var(--surface-secondary);
+    color: var(--text-secondary);
+}
+
+#trash-list .trash-entry .entry-info {
+    min-width: 0;
+}
+
+#trash-list .trash-entry .entry-amount {
+    color: var(--text-secondary);
+    max-width: 140px;
+    overflow-wrap: anywhere;
+}
+
+#trash-list .trash-expiry {
+    font-weight: 600;
+    margin-top: 5px;
+}
+
+#trash-list .trash-entry-actions {
+    grid-column: 2 / -1;
+    width: 100%;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+#trash-list .trash-entry-actions button {
+    min-height: 44px;
+    min-width: 0;
+    padding: 8px 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    transition: background var(--transition),
+                color var(--transition);
+}
+
+#trash-list .trash-restore-button {
+    background: var(--primary-soft);
+    color: var(--primary);
+}
+
+#trash-list .trash-entry-actions .delete-button {
+    background: var(--danger-soft);
+    color: var(--password-rule-unmet);
+}
+
+@media (hover: hover) {
+    #trash-list .trash-restore-button:not(:disabled):hover {
+        background: var(--surface-secondary);
+    }
+
+    #trash-empty:not(:disabled):hover,
+    #trash-list .delete-button:not(:disabled):hover {
+        outline: 1px solid var(--password-rule-unmet);
+        outline-offset: -1px;
+    }
+}
+
+/* LIQUID GLASS */
+
+:root[data-glass-style="glass"] .trash-count,
+:root[data-glass-style="glass"] #trash-list .trash-entry .entry-date {
+    background: var(--adjusted-glass-control, var(--glass-control));
+    border-color: var(--glass-border);
+}
+
+:root[data-glass-style="glass"] #trash-list,
+:root[data-glass-style="glass"] .trash-description,
+:root[data-glass-style="glass"] #trash-list .trash-entry {
+    border-color: var(--glass-border);
+}
+
+/* BARRIEREFREIHEIT – REDUZIERTE TRANSPARENZ */
+
+@media (prefers-reduced-transparency: reduce) {
+    :root[data-glass-style="glass"] .trash-count,
+    :root[data-glass-style="glass"] #trash-list .trash-entry .entry-date {
+        background: var(--surface-secondary);
+        border-color: var(--border);
+    }
+
+    :root[data-glass-style="glass"] #trash-list,
+    :root[data-glass-style="glass"] .trash-description,
+    :root[data-glass-style="glass"] #trash-list .trash-entry {
+        border-color: var(--border);
+    }
+}
+
+/* SMARTPHONE-ANSICHT */
+
+@media (max-width: 600px) {
+    .trash-summary {
+        gap: 10px;
+    }
+
+    .trash-heading {
+        font-size: 16px;
+        gap: 8px;
+    }
+
+    .trash-count {
+        padding: 4px 8px;
+        font-size: 11px;
+    }
+
+    .trash-actions {
+        gap: 8px;
+    }
+
+    .trash-actions .button {
+        padding: 10px 8px;
+        font-size: 12px;
+    }
+
+    #trash-list .trash-entry {
+        grid-template-columns: 44px minmax(0, 1fr) minmax(0, auto);
+        gap: 10px;
+    }
+
+    #trash-list .trash-entry .entry-date {
+        width: 44px;
+    }
+
+    #trash-list .trash-entry .entry-amount {
+        max-width: 88px;
+        font-size: 14px;
+    }
+
+    #trash-list .trash-entry-actions {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* KLEINE SMARTPHONES */
+
+@media (max-width: 360px) {
+    .trash-actions {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    #trash-list .trash-entry {
+        grid-template-columns: 44px minmax(0, 1fr);
+    }
+
+    #trash-list .trash-entry .entry-amount {
+        grid-column: 2;
+        max-width: none;
+        text-align: left;
+    }
+}
