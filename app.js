@@ -72,6 +72,7 @@ const defaults = {
     theme: "system",
     glass_style: "solid",
     glass_intensity: 50,
+    accent_color: "#007aff",
     first_name: "",
     last_name: "",
     avatar_path: null
@@ -97,6 +98,8 @@ let busy = false;
 let refreshPromise = null;
 let pendingGlassStyle = null;
 let pendingGlassIntensity = null;
+let accentDraft = null;
+let pendingAccent = null;
 let profileDirty = false;
 let accountEpoch = 0;
 let loginBusy = false;
@@ -545,6 +548,8 @@ async function activateUser(user) {
     stopSettingsRealtime();
     pendingGlassStyle = null;
     pendingGlassIntensity = null;
+    accentDraft = null;
+    pendingAccent = null;
     profileDirty = false;
     dashboardMonth = new Date();
     calendarMonth = new Date();
@@ -2061,6 +2066,7 @@ function applyTheme(theme) {
 
     document.querySelector('meta[name="theme-color"]').content =
         dark ? "#101012" : "#f2f2f7";
+    renderAccentColor();
 }
 
 function applyGlassStyle(value) {
@@ -2819,6 +2825,7 @@ $("backup-file").addEventListener(
                                             ? "glass"
                                             : "solid",
                                     glass_intensity: normalizeGlassIntensity(backup.settings.glass_intensity),
+                                    accent_color: normalizeAccentColor(backup.settings.accent_color),
                                     first_name: normalizeProfileName(backup.settings.first_name),
                                     last_name: normalizeProfileName(backup.settings.last_name)
 
@@ -4211,6 +4218,176 @@ function initPasswordRequirements() {
 }
 
 initPasswordRequirements();
+
+// ==========================================
+// 24A. INDIVIDUELLE AKZENTFARBEN
+// ==========================================
+
+function parseAccentColor(value) {
+    if (typeof value !== "string") return null;
+    const color = value.trim().toLowerCase();
+    return /^#[0-9a-f]{6}$/.test(color) ? color : null;
+}
+
+function normalizeAccentColor(value) {
+    return parseAccentColor(value) || defaults.accent_color;
+}
+
+function accentRgb(color) {
+    return [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16));
+}
+
+function mixAccentColors(from, to, amount) {
+    const target = accentRgb(to);
+    return "#" + accentRgb(from).map((channel, index) =>
+        Math.round(channel + (target[index] - channel) * amount)
+            .toString(16).padStart(2, "0")
+    ).join("");
+}
+
+function accentLuminance(color) {
+    const [r, g, b] = accentRgb(color).map(channel => {
+        const value = channel / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function accentContrast(first, second) {
+    const a = accentLuminance(first);
+    const b = accentLuminance(second);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+function accentReadableColor(color, dark) {
+    const background = dark ? "#52627a" : "#9bb9d8";
+    const target = dark ? "#ffffff" : "#000000";
+    for (let step = 0; step <= 100; step++) {
+        const candidate = mixAccentColors(color, target, step / 100);
+        if (accentContrast(candidate, background) >= 4.5) return candidate;
+    }
+    return target;
+}
+
+function applyAccentColor(value) {
+    const color = normalizeAccentColor(value);
+    const root = document.documentElement;
+    const theme = root.dataset.theme || "system";
+    const dark = theme === "dark" ||
+        (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+    root.dataset.accentColor = color;
+
+    const foreground = accentReadableColor(color, dark);
+    const onFill = accentContrast(color, "#000000") >= accentContrast(color, "#ffffff")
+        ? "#000000" : "#ffffff";
+    const hover = mixAccentColors(color, onFill === "#000000" ? "#ffffff" : "#000000", 0.12);
+    const rgb = accentRgb(color).join(", ");
+    const properties = {
+        "--primary": foreground,
+        "--primary-hover": mixAccentColors(foreground, dark ? "#ffffff" : "#000000", 0.12),
+        "--primary-soft": `rgba(${rgb}, ${dark ? 0.15 : 0.10})`,
+        "--accent-fill": color,
+        "--accent-fill-hover": hover,
+        "--accent-on-fill": onFill,
+        "--accent-glow": `rgba(${rgb}, 0.25)`,
+        "--accent-glass-spot": mixAccentColors(dark ? "#142033" : "#eaf0f8", color, dark ? 0.18 : 0.30),
+        "--accent-glass-secondary": mixAccentColors(dark ? "#142033" : "#eaf0f8", color, dark ? 0.11 : 0.17),
+        "--accent-glass-end": mixAccentColors(dark ? "#101a2b" : "#dce7f8", color, dark ? 0.12 : 0.22)
+    };
+    for (const [name, property] of Object.entries(properties)) {
+        // Standardblau behält die bisherigen CSS-Farben in beiden Designs.
+        if (color === defaults.accent_color) root.style.removeProperty(name);
+        else root.style.setProperty(name, property);
+    }
+}
+
+function renderAccentColor() {
+    const saved = normalizeAccentColor(settings.accent_color);
+    const draft = currentUser ? accentDraft : null;
+    const color = draft?.value ?? saved;
+    applyAccentColor(color);
+
+    const form = $("accent-color-form");
+    if (!form) return;
+    const text = $("accent-hex");
+    const picker = $("accent-picker");
+    const input = draft?.text ?? saved.toUpperCase();
+    const valid = parseAccentColor(input);
+    const disabled = !currentUser || normalAuthBlocked || Boolean(pendingAccent);
+    if (text.value !== input) text.value = input;
+    if (picker.value !== color) picker.value = color;
+    text.setAttribute("aria-invalid", String(!valid));
+    $("accent-hex-error").hidden = Boolean(valid);
+    $("accent-current").textContent = draft
+        ? `Vorschau: ${color.toUpperCase()} – noch nicht gespeichert`
+        : `Gespeichert: ${saved.toUpperCase()}`;
+    for (const button of form.querySelectorAll("button[data-accent]")) {
+        button.setAttribute("aria-pressed", String(button.dataset.accent === color));
+    }
+    for (const control of form.elements) control.disabled = disabled;
+    $("accent-save").disabled = disabled || !draft || !valid;
+    $("accent-cancel").disabled = disabled || !draft;
+}
+
+function previewAccentColor(text) {
+    if (!currentUser || normalAuthBlocked || pendingAccent) return;
+    const valid = parseAccentColor(text);
+    accentDraft = {
+        text,
+        value: valid || accentDraft?.value || normalizeAccentColor(settings.accent_color)
+    };
+    renderAccentColor();
+}
+
+function initAccentControls() {
+    const form = $("accent-color-form");
+    if (!form) return;
+    form.querySelectorAll("button[data-accent]").forEach(button => {
+        button.addEventListener("click", () => previewAccentColor(button.dataset.accent.toUpperCase()));
+    });
+    $("accent-picker").addEventListener("input", event =>
+        previewAccentColor(event.currentTarget.value.toUpperCase()));
+    $("accent-picker").addEventListener("change", event =>
+        previewAccentColor(event.currentTarget.value.toUpperCase()));
+    $("accent-hex").addEventListener("input", event => previewAccentColor(event.currentTarget.value));
+    $("accent-cancel").addEventListener("click", () => {
+        if (!currentUser || pendingAccent || normalAuthBlocked) return;
+        accentDraft = null;
+        renderAccentColor();
+    });
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (!currentUser || !accentDraft || pendingAccent || normalAuthBlocked) return;
+        if (busy || mfaManageBusy || passkeyBusy || passwordBusy) {
+            showMessage("Bitte den laufenden Vorgang abschließen und erneut versuchen.", "error");
+            return;
+        }
+        const color = parseAccentColor(accentDraft.text);
+        if (!color) return;
+        if (color === normalizeAccentColor(settings.accent_color)) {
+            accentDraft = null;
+            renderAccentColor();
+            return;
+        }
+        const userId = currentUser.id;
+        const epoch = accountEpoch;
+        const pending = { userId, epoch };
+        pendingAccent = pending;
+        renderAccentColor();
+        try {
+            const saved = await saveOperation(async id => {
+                await updateUserSettings(id, { accent_color: color });
+                if (isActiveAccount(userId, epoch)) settings.accent_color = color;
+            }, "Akzentfarbe gespeichert.");
+            if (saved && isActiveAccount(userId, epoch)) accentDraft = null;
+        } finally {
+            if (pendingAccent === pending) pendingAccent = null;
+            if (isActiveAccount(userId, epoch)) renderAccentColor();
+        }
+    });
+}
+
+initAccentControls();
 
 // ==========================================
 // 25. INITIALISIERUNG
