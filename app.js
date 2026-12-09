@@ -83,7 +83,9 @@ let currentUser = null;
 let settings = { ...defaults };
 let entries = [];
 let payments = [];
-
+let trashEntries = [];
+let trashLoaded = false;
+let pendingTrash = null;
 let dashboardMonth = new Date();
 let calendarMonth = new Date();
 let statisticsYear = new Date().getFullYear();
@@ -540,6 +542,9 @@ async function activateUser(user) {
     refreshPromise = null;
     entries = [];
     payments = [];
+    trashEntries = [];
+    trashLoaded = false;
+    pendingTrash = null;
     settings = { ...defaults };
     selectedDay = null;
     settingsDirty = false;
@@ -677,7 +682,8 @@ async function refreshData(force = false) {
             const [
                 savedSettings,
                 savedEntries,
-                savedPayments
+                savedPayments,
+                savedTrashEntries
             ] = await Promise.all([
 
                 result(
@@ -690,7 +696,8 @@ async function refreshData(force = false) {
 
                 loadAll("work_entries", userId),
 
-                loadAll("payments", userId)
+                loadAll("payments", userId),
+                loadAll("work_entries_trash", userId)
 
             ]);
 
@@ -709,7 +716,9 @@ async function refreshData(force = false) {
             );
 
             payments = savedPayments;
-
+            trashEntries = savedTrashEntries.sort((a, b) =>
+                Date.parse(b.deleted_at) - Date.parse(a.deleted_at));
+            trashLoaded = true;
             renderAll();
 
             if (
@@ -733,7 +742,8 @@ async function refreshData(force = false) {
         } catch (error) {
 
             if (isActiveAccount(userId, epoch)) {
-
+                trashLoaded = false;
+                renderTrash();
                 updateSync(
                     "Synchronisierung fehlgeschlagen",
                     "offline"
@@ -1317,35 +1327,19 @@ function editEntry(id) {
 }
 
 async function deleteEntry(id) {
+    const userId = currentUser?.id;
+    const epoch = accountEpoch;
+    if (!userId || busy || normalAuthBlocked || !entries.some(entry => entry.id === id)) return;
+    if (!confirm("Möchtest du diese Arbeitszeit in den Papierkorb verschieben? Du kannst sie innerhalb von 30 Tagen wiederherstellen.")) return;
 
-    if (!confirm(
-        "Möchtest du diese Arbeitszeit wirklich löschen?"
-    )) return;
+    const saved = await saveOperation(async () => {
+        const count = await result(supabase.rpc("trash_work_entry", { p_entry_id: id }));
+        if (count !== 1) throw new AppError("Der Eintrag wurde nicht gefunden.");
+    }, "Arbeitszeit in den Papierkorb verschoben.");
 
-    const saved = await saveOperation(
-
-        async userId => {
-
-            await result(
-                supabase
-                    .from("work_entries")
-                    .delete()
-                    .eq("id", id)
-                    .eq("user_id", userId)
-            );
-
-        },
-
-        "Arbeitszeit gelöscht."
-
-    );
-
-    if (saved && $("entry-id").value === id) {
-
+    if (saved && isActiveAccount(userId, epoch) && $("entry-id").value === id) {
         resetEntryForm();
-
     }
-
 }
 
 $("cancel-edit").addEventListener(
@@ -1361,7 +1355,8 @@ $("cancel-edit").addEventListener(
 function renderEntryList(
     container,
     list,
-    editable = true
+    editable = true,
+    inTrash = false
 ) {
 
     container.replaceChildren();
@@ -1456,7 +1451,14 @@ function renderEntryList(
 
         item.append(dateBox, info, amount);
 
-        if (editable) {
+            if (inTrash) {
+            item.classList.add("trash-entry");
+            info.append(
+                node("p", "entry-meta", "Gelöscht: " + trashDateTime(entry.deleted_at)),
+                node("p", "entry-meta trash-expiry", "Löschfrist: " + trashExpiry(entry))
+            );
+            item.append(trashEntryActions(entry));
+        } else if (editable) {
 
             const actions = node(
                 "div",
@@ -2705,10 +2707,8 @@ $("backup-file").addEventListener(
                 `${backup.payments.length} Auszahlungen\n\n` +
 
                 "Fehlende Einträge werden ergänzt. " +
-
-                "Vorhandene Einträge und Einstellungen " +
-
-                "bleiben erhalten."
+                "Vorhandene Einträge und Einstellungen bleiben erhalten. " +
+                "Arbeitszeiten im Papierkorb werden übersprungen."
 
             );
 
@@ -2718,8 +2718,13 @@ $("backup-file").addEventListener(
 
                 async userId => {
 
+                    const deletedIds = new Set((await loadAll("work_entries_trash", userId))
+                        .map(entry => entry.id));
+                    if (!isActiveAccount(userId, epoch) || normalAuthBlocked) {
+                        throw new AppError("Bitte bestätige zuerst deine Anmeldung erneut.");
+                    }
                     const restoredEntries =
-                        backup.entries.map(entry => ({
+                        backup.entries.filter(entry => !deletedIds.has(entry.id)).map(entry => ({
 
                             id: entry.id,
 
@@ -2890,6 +2895,7 @@ function renderAll() {
     renderStatistics();
 
     renderSettings();
+    renderTrash();
 
 }
 
@@ -3819,6 +3825,9 @@ function clearMfaChallenge() {
 
 function lockNormalAuth() {
     normalAuthBlocked = true;
+    trashEntries = [];
+    trashLoaded = false;
+    renderTrash();
     $("app").hidden = true;
     $("floating-add-button").hidden = true;
     $("login-screen").hidden = false;
@@ -4388,6 +4397,117 @@ function initAccentControls() {
 }
 
 initAccentControls();
+
+// ==========================================
+// 24B. PAPIERKORB
+// ==========================================
+
+function trashDateTime(value) {
+    return new Date(value).toLocaleString("de-DE", {
+        dateStyle: "short", timeStyle: "short"
+    });
+}
+
+function trashExpiry(entry) {
+    const date = new Date(entry.deleted_at);
+    date.setUTCDate(date.getUTCDate() + 30);
+    return trashDateTime(date);
+}
+
+function trashControlsDisabled() {
+    return !currentUser || normalAuthBlocked || !trashLoaded || Boolean(pendingTrash);
+}
+
+function renderTrash() {
+    const list = $("trash-list");
+    const count = $("trash-count");
+    const restore = $("trash-restore-all");
+    const clear = $("trash-empty");
+    if (!list || !count || !restore || !clear) return;
+
+    const disabled = trashControlsDisabled();
+    restore.disabled = clear.disabled = disabled || !trashEntries.length;
+    count.textContent = trashLoaded ? `${trashEntries.length} ${trashEntries.length === 1 ? "Eintrag" : "Einträge"}` : "–";
+
+    if (!currentUser || normalAuthBlocked || !trashLoaded) {
+        emptyState(list, "Papierkorb noch nicht geladen.");
+    } else if (!trashEntries.length) {
+        emptyState(list, "Dein Papierkorb ist leer.");
+    } else {
+        renderEntryList(list, trashEntries, false, true);
+    }
+}
+
+function trashEntryActions(entry) {
+    const actions = node("div", "entry-actions trash-entry-actions");
+    const userId = currentUser?.id;
+    const epoch = accountEpoch;
+    const restore = actionButton("Wiederherstellen", "trash-restore-button", () => {
+        if (isActiveAccount(userId, epoch)) runTrashAction(true, entry.id);
+    });
+    const remove = actionButton("Endgültig löschen", "delete-button", () => {
+        if (isActiveAccount(userId, epoch)) runTrashAction(false, entry.id);
+    });
+    restore.disabled = remove.disabled = trashControlsDisabled();
+    actions.append(restore, remove);
+    return actions;
+}
+
+async function runTrashAction(restore, id = null) {
+    if (trashControlsDisabled()) return;
+    if (busy || mfaManageBusy || passkeyBusy || passwordBusy) {
+        showMessage("Bitte den laufenden Vorgang abschließen.", "error");
+        return;
+    }
+    if (!trashEntries.length || (id && !trashEntries.some(entry => entry.id === id))) return;
+
+    const all = id === null;
+    const target = all ? "alle Arbeitszeiten im Papierkorb" : "diese Arbeitszeit";
+    const question = restore
+        ? `Möchtest du ${target} wiederherstellen?`
+        : `Möchtest du ${target} endgültig löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.`;
+    if (!confirm(question)) return;
+
+    const userId = currentUser.id;
+    const epoch = accountEpoch;
+    const pending = { userId, epoch };
+    pendingTrash = pending;
+    renderTrash();
+
+    try {
+        await saveOperation(async uid => {
+            let count;
+            if (restore) {
+                count = await result(supabase.rpc("restore_work_entries_from_trash", {
+                    p_entry_id: id,
+                    p_restore_all: all
+                }));
+            } else {
+                let query = supabase.from("work_entries_trash")
+                    .delete({ count: "exact" })
+                    .eq("user_id", uid);
+                if (!all) query = query.eq("id", id);
+                const response = await query;
+                if (response.error) throw response.error;
+                count = response.count;
+            }
+            if (!Number.isInteger(count) || count < 1) {
+                throw new AppError("Kein Eintrag mehr verfügbar. Bitte synchronisiere die Daten erneut.");
+            }
+        }, restore
+            ? (all ? "Papierkorb wiederhergestellt." : "Arbeitszeit wiederhergestellt.")
+            : (all ? "Papierkorb geleert." : "Arbeitszeit endgültig gelöscht."));
+    } finally {
+        if (pendingTrash === pending) pendingTrash = null;
+        if (isActiveAccount(userId, epoch)) renderTrash();
+    }
+}
+
+$("trash-restore-all")?.addEventListener("click", () => runTrashAction(true));
+$("trash-empty")?.addEventListener("click", () => runTrashAction(false));
+$("trash-details")?.addEventListener("toggle", () => {
+    if ($("trash-details").open && currentUser && !normalAuthBlocked) refreshData();
+});
 
 // ==========================================
 // 25. INITIALISIERUNG
