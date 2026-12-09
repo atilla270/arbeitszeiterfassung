@@ -1038,7 +1038,82 @@
                         </p>
 
                     </div>
+                    <!-- INDIVIDUELLE AKZENTFARBEN -->
 
+                    <form id="accent-color-form" class="accent-color-form" aria-labelledby="accent-title" novalidate>
+
+                        <h4 id="accent-title">Akzentfarbe</h4>
+                        <p class="appearance-description">
+                            Wähle eine Farbe für deine App oder erstelle deine eigene.
+                        </p>
+
+                        <div class="accent-options" role="group" aria-label="Vordefinierte Akzentfarben">
+                            <button type="button" class="accent-option" data-accent="#007aff" aria-pressed="true" disabled>
+                                <span class="accent-swatch" style="--swatch-color: #007aff" aria-hidden="true"></span>
+                                <span>Blau</span>
+                            </button>
+                            <button type="button" class="accent-option" data-accent="#af52de" aria-pressed="false" disabled>
+                                <span class="accent-swatch" style="--swatch-color: #af52de" aria-hidden="true"></span>
+                                <span>Violett</span>
+                            </button>
+                            <button type="button" class="accent-option" data-accent="#34c759" aria-pressed="false" disabled>
+                                <span class="accent-swatch" style="--swatch-color: #34c759" aria-hidden="true"></span>
+                                <span>Grün</span>
+                            </button>
+                            <button type="button" class="accent-option" data-accent="#ff9500" aria-pressed="false" disabled>
+                                <span class="accent-swatch" style="--swatch-color: #ff9500" aria-hidden="true"></span>
+                                <span>Orange</span>
+                            </button>
+                            <button type="button" class="accent-option" data-accent="#ff3b30" aria-pressed="false" disabled>
+                                <span class="accent-swatch" style="--swatch-color: #ff3b30" aria-hidden="true"></span>
+                                <span>Rot</span>
+                            </button>
+                            <button type="button" class="accent-option" data-accent="#ff2d55" aria-pressed="false" disabled>
+                                <span class="accent-swatch" style="--swatch-color: #ff2d55" aria-hidden="true"></span>
+                                <span>Pink</span>
+                            </button>
+                            <button type="button" class="accent-option" data-accent="#32ade6" aria-pressed="false" disabled>
+                                <span class="accent-swatch" style="--swatch-color: #32ade6" aria-hidden="true"></span>
+                                <span>Türkis</span>
+                            </button>
+                            <button type="button" class="accent-option" data-accent="#8e8e93" aria-pressed="false" disabled>
+                                <span class="accent-swatch" style="--swatch-color: #8e8e93" aria-hidden="true"></span>
+                                <span>Graphit</span>
+                            </button>
+                        </div>
+
+                        <div class="accent-custom-controls">
+                            <div>
+                                <label for="accent-picker">Eigene Farbe</label>
+                                <input type="color" id="accent-picker" value="#007aff" disabled>
+                            </div>
+                            <div>
+                                <label for="accent-hex">HEX-Code</label>
+                                <input type="text" id="accent-hex" value="#007AFF"
+                                       autocomplete="off" autocapitalize="characters"
+                                       spellcheck="false" maxlength="7"
+                                       aria-describedby="accent-hex-error" required disabled>
+                            </div>
+                        </div>
+
+                        <p id="accent-hex-error" class="accent-hex-error" hidden>
+                            Bitte gib einen gültigen HEX-Farbcode ein, zum Beispiel #007AFF.
+                        </p>
+
+                        <p id="accent-current" class="appearance-description" role="status">
+                            Gespeichert: #007AFF
+                        </p>
+
+                        <div class="accent-actions">
+                            <button type="submit" id="accent-save" class="button primary" disabled>
+                                Akzentfarbe speichern
+                            </button>
+                            <button type="button" id="accent-cancel" class="button secondary" disabled>
+                                Abbrechen
+                            </button>
+                        </div>
+
+                    </form>
                 </div>
 
 
