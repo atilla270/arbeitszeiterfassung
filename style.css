@@ -5372,3 +5372,208 @@ body:has(.app-dialog[open]) {
     }
 
 }
+
+/* ==========================================
+   47. THEME-PICKER
+   ========================================== */
+
+.theme-picker {
+
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    gap: 12px;
+
+    margin-top: 2px;
+
+}
+
+.theme-option {
+
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+
+    gap: 12px;
+
+    min-height: 96px;
+    width: 100%;
+
+    padding: 14px;
+
+    background: var(--surface-secondary);
+    color: var(--text);
+
+    border: 1px solid var(--border);
+    border-radius: 14px;
+
+    text-align: left;
+
+    transition:
+        border-color var(--transition),
+        background var(--transition),
+        color var(--transition),
+        transform var(--transition),
+        box-shadow var(--transition);
+
+}
+
+.theme-option-icon {
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 42px;
+    height: 42px;
+
+    background: rgba(127, 127, 127, 0.10);
+    color: var(--text);
+
+    border-radius: 12px;
+
+    flex-shrink: 0;
+
+}
+
+.theme-option-icon svg {
+
+    width: 22px;
+    height: 22px;
+
+}
+
+.theme-option-text {
+
+    display: flex;
+    flex-direction: column;
+
+    gap: 2px;
+
+    min-width: 0;
+
+}
+
+.theme-option-text strong {
+
+    color: var(--text);
+
+    font-size: 15px;
+    font-weight: 700;
+
+    line-height: 1.3;
+
+}
+
+.theme-option-text small {
+
+    color: var(--text-secondary);
+
+    font-size: 12px;
+    line-height: 1.4;
+
+}
+
+.theme-option[aria-checked="true"] {
+
+    background: var(--primary-soft);
+    color: var(--primary);
+
+    border-color: var(--primary);
+
+    box-shadow: 0 0 0 3px var(--primary-soft);
+
+}
+
+.theme-option[aria-checked="true"] .theme-option-icon {
+
+    background: rgba(255, 255, 255, 0.22);
+    color: var(--primary);
+
+}
+
+.theme-option[aria-checked="true"] .theme-option-text strong,
+.theme-option[aria-checked="true"] .theme-option-text small {
+
+    color: inherit;
+
+}
+
+@media (hover: hover) {
+
+    .theme-option:not(:disabled):hover {
+
+        transform: translateY(-1px);
+
+        border-color: var(--primary);
+
+    }
+
+}
+
+.theme-option:not(:disabled):active {
+
+    transform: scale(0.98);
+
+}
+
+.theme-option:focus-visible {
+
+    outline: 3px solid var(--primary);
+    outline-offset: 3px;
+
+}
+
+.theme-option:disabled {
+
+    opacity: 0.5;
+    cursor: not-allowed;
+
+}
+
+/* LIQUID GLASS */
+
+:root[data-glass-style="glass"] .theme-option {
+
+    background-color: var(--surface);
+
+    background-image:
+        linear-gradient(
+            145deg,
+            var(--adjusted-glass-top, transparent),
+            var(--adjusted-glass-bottom, transparent)
+        );
+
+    border-color: var(--glass-border);
+
+    box-shadow:
+        inset 0 1px 1px var(--glass-highlight);
+
+}
+
+:root[data-glass-style="glass"] .theme-option-icon {
+
+    background:
+        var(--adjusted-glass-control, var(--glass-control));
+
+    border: 1px solid var(--glass-border);
+
+}
+
+/* SMARTPHONE */
+
+@media (max-width: 700px) {
+
+    .theme-picker {
+
+        grid-template-columns: 1fr;
+
+    }
+
+    .theme-option {
+
+        min-height: 82px;
+
+    }
+
+}
