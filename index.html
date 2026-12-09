@@ -10,7 +10,7 @@
 
     <title>Arbeitszeiterfassung</title>
 
-    <link rel="stylesheet" href="./style.css?v=6.2.2">
+    <link rel="stylesheet" href="./style.css?v=6.3">
     <link rel="manifest" href="./manifest.json">
     <link rel="apple-touch-icon" href="./icons/icon-192.png">
     <link rel="icon" type="image/png" href="./icons/icon-192.png">
@@ -18,7 +18,7 @@
 
 <body>
 
-        <!-- 01. ANMELDUNG UND PASSWORT-WIEDERHERSTELLUNG -->
+        <!-- 01. ANMELDUNG, PASSWORT-WIEDERHERSTELLUNG UND KONTOEINRICHTUNG -->
 
     <section id="login-screen" class="login-screen">
 
@@ -182,7 +182,117 @@
                 </button>
 
             </form>
+            <!-- EINLADUNG BESTÄTIGEN -->
 
+            <form id="invite-accept-form" aria-labelledby="invite-accept-title" hidden>
+
+                <h2 id="invite-accept-title" class="auth-form-title">
+                    Einladung annehmen
+                </h2>
+
+                <p class="auth-form-description">
+                    Du wurdest eingeladen, die Arbeitszeiterfassung zu nutzen.
+                    Bestätige deine Einladung, um dein persönliches
+                    Benutzerkonto einzurichten.
+                </p>
+
+                <button
+                    type="submit"
+                    id="invite-accept-submit"
+                    class="button primary"
+                    disabled
+                >
+                    Einladung bestätigen
+                </button>
+
+                <p id="invite-accept-message" class="auth-message" role="status" hidden></p>
+
+                <button
+                    type="button"
+                    id="invite-back-button"
+                    class="auth-link"
+                >
+                    Zurück zur Anmeldung
+                </button>
+
+            </form>
+
+
+            <!-- BENUTZERKONTO EINRICHTEN -->
+
+            <form id="invite-setup-form" aria-labelledby="invite-setup-title" hidden novalidate>
+
+                <h2 id="invite-setup-title" class="auth-form-title">
+                    Benutzerkonto einrichten
+                </h2>
+
+                <p id="invite-password-hint" class="auth-form-description">
+                    Lege dein persönliches Passwort fest.
+                    Es muss alle folgenden Anforderungen erfüllen.
+                </p>
+
+                <label for="invite-email">E-Mail-Adresse</label>
+
+                <input
+                    type="email"
+                    id="invite-email"
+                    autocomplete="username"
+                    readonly
+                >
+
+                <label for="invite-password">Persönliches Passwort</label>
+
+                <input
+                    type="password"
+                    id="invite-password"
+                    autocomplete="new-password"
+                    placeholder="Passwort eingeben"
+                    aria-describedby="invite-password-hint invite-password-requirements"
+                    minlength="8"
+                    required
+                    disabled
+                >
+
+                <ul id="invite-password-requirements" class="password-requirements" aria-label="Passwortanforderungen">
+                    <li data-rule="length" class="is-unmet"><span class="password-rule-icon" aria-hidden="true">×</span><span>Mindestens 8 Zeichen</span><span class="password-rule-status"> (nicht erfüllt)</span></li>
+                    <li data-rule="number" class="is-unmet"><span class="password-rule-icon" aria-hidden="true">×</span><span>Mindestens eine Zahl</span><span class="password-rule-status"> (nicht erfüllt)</span></li>
+                    <li data-rule="lowercase" class="is-unmet"><span class="password-rule-icon" aria-hidden="true">×</span><span>Mindestens ein Kleinbuchstabe</span><span class="password-rule-status"> (nicht erfüllt)</span></li>
+                    <li data-rule="uppercase" class="is-unmet"><span class="password-rule-icon" aria-hidden="true">×</span><span>Mindestens ein Großbuchstabe</span><span class="password-rule-status"> (nicht erfüllt)</span></li>
+                    <li data-rule="special" class="is-unmet"><span class="password-rule-icon" aria-hidden="true">×</span><span>Mindestens ein Sonderzeichen</span><span class="password-rule-status"> (nicht erfüllt)</span></li>
+                </ul>
+
+                <label for="invite-confirm-password">Passwort wiederholen</label>
+
+                <input
+                    type="password"
+                    id="invite-confirm-password"
+                    autocomplete="new-password"
+                    placeholder="Passwort wiederholen"
+                    minlength="8"
+                    required
+                    disabled
+                >
+
+                <button
+                    type="submit"
+                    id="invite-setup-submit"
+                    class="button primary"
+                    disabled
+                >
+                    Konto einrichten
+                </button>
+
+                <p id="invite-setup-message" class="auth-message" role="status" hidden></p>
+
+                <button
+                    type="button"
+                    id="invite-cancel-button"
+                    class="button secondary"
+                >
+                    Kontoeinrichtung abbrechen
+                </button>
+
+            </form>
         </div>
 
     </section>
@@ -1152,7 +1262,7 @@
 
     <!-- 10. JAVASCRIPT EINBINDEN -->
 
-    <script type="module" src="./app.js?v=6.2.2"></script>
+    <script type="module" src="./app.js?v=6.3"></script>
 
 </body>
 </html>
