@@ -2553,7 +2553,16 @@ function applyGlassStyle(value) {
 function renderTheme() {
     const selection = $("theme-selection");
     const theme = pendingTheme?.value ?? (themeDirty ? selection.value : settings.theme);
+
     selection.value = theme;
+
+    document.querySelectorAll(".theme-option").forEach(button => {
+        const active = button.dataset.theme === theme;
+        button.setAttribute("aria-checked", String(active));
+        button.tabIndex = active ? 0 : -1;
+        button.disabled = selection.disabled;
+    });
+
     applyTheme(theme);
 }
 
@@ -2578,9 +2587,48 @@ $("settings-form").addEventListener("input", event => {
     if (event.target.id !== "theme-selection") settingsDirty = true;
 });
 
-$("theme-selection").addEventListener("change", event => {
+$("theme-selection").addEventListener("change", () => {
     themeDirty = true;
-    applyTheme(event.target.value);
+    renderTheme();
+});
+
+
+// THEME-PICKER
+
+const themeOptions = Array.from(document.querySelectorAll(".theme-option"));
+
+function chooseTheme(theme) {
+    const selection = $("theme-selection");
+    if (!currentUser || normalAuthBlocked || busy || selection.disabled) return false;
+    if (!["system", "light", "dark"].includes(theme)) return false;
+
+    selection.value = theme;
+    selection.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+}
+
+themeOptions.forEach((button, index) => {
+    button.addEventListener("click", () => {
+        chooseTheme(button.dataset.theme);
+    });
+
+    button.addEventListener("keydown", event => {
+        const direction = {
+            ArrowRight: 1,
+            ArrowDown: 1,
+            ArrowLeft: -1,
+            ArrowUp: -1
+        }[event.key];
+
+        if (!direction) return;
+        event.preventDefault();
+
+        const next = themeOptions[
+            (index + direction + themeOptions.length) % themeOptions.length
+        ];
+
+        if (chooseTheme(next.dataset.theme)) next.focus();
+    });
 });
 
 matchMedia(
