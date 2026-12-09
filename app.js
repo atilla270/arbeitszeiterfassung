@@ -13,13 +13,23 @@ import {
 const appUrl = new URL("./", import.meta.url);
 const callbackUrl = new URL(window.location.href);
 const callbackParams = new URLSearchParams(callbackUrl.hash.slice(1));
-const recoveryRoute = callbackUrl.searchParams.get("recovery") === "1" ||
-    callbackParams.get("type") === "recovery" ||
-    ["otp_expired", "access_denied"].includes(callbackParams.get("error_code"));
 
+const inviteRoute = callbackUrl.searchParams.get("invite") === "1" ||
+    callbackParams.get("type") === "invite";
+const recoveryRoute = !inviteRoute && (
+    callbackUrl.searchParams.get("recovery") === "1" ||
+    callbackParams.get("type") === "recovery" ||
+    ["otp_expired", "access_denied"].includes(callbackParams.get("error_code"))
+);
+const authLinkRoute = inviteRoute || recoveryRoute;
+
+let inviteTokenHash = inviteRoute &&
+    !callbackParams.has("error") && !callbackParams.has("error_code")
+    ? callbackParams.get("token_hash") : null;
 let recoveryCredentials = null;
-if (recoveryRoute) {
-    if (callbackParams.get("type") === "recovery" &&
+
+if (authLinkRoute) {
+    if (recoveryRoute && callbackParams.get("type") === "recovery" &&
         !callbackParams.has("error") && !callbackParams.has("error_code") &&
         callbackParams.get("access_token") && callbackParams.get("refresh_token")) {
         recoveryCredentials = {
@@ -28,7 +38,7 @@ if (recoveryRoute) {
         };
     }
     const cleanUrl = new URL(appUrl);
-    cleanUrl.searchParams.set("recovery", "1");
+    cleanUrl.searchParams.set(inviteRoute ? "invite" : "recovery", "1");
     history.replaceState(null, "", cleanUrl);
     callbackUrl.hash = "";
     callbackUrl.search = "";
@@ -38,16 +48,15 @@ if (recoveryRoute) {
 const supabase = createClient(
     SUPABASE_URL,
     SUPABASE_PUBLISHABLE_KEY,
-    recoveryRoute ? {
+    authLinkRoute ? {
         auth: {
             persistSession: false,
             autoRefreshToken: false,
             detectSessionInUrl: false,
-            storageKey: "arbeitszeit-recovery"
+            storageKey: inviteRoute ? "arbeitszeit-invite" : "arbeitszeit-recovery"
         }
     } : { auth: { flowType: "implicit" } }
 );
-
 
 // ==========================================
 // 02. GLOBALE VARIABLEN
@@ -464,7 +473,7 @@ function setLoginBusy(value) {
 
 $("login-form").addEventListener("submit", async event => {
     event.preventDefault();
-    if (loginBusy || recoveryRoute || $("login-form").hidden) return;
+    if (loginBusy || authLinkRoute || $("login-form").hidden) return;
     setLoginBusy(true);
     loginMessage("");
     try {
@@ -481,7 +490,7 @@ $("login-form").addEventListener("submit", async event => {
 });
 
 $("passkey-login-button").addEventListener("click", async () => {
-    if (loginBusy || recoveryRoute || $("login-form").hidden || !supportsPasskeys()) return;
+    if (loginBusy || authLinkRoute || $("login-form").hidden || !supportsPasskeys()) return;
     setLoginBusy(true);
     loginMessage("");
     try {
@@ -557,7 +566,7 @@ async function activateUser(user) {
 
 supabase.auth.onAuthStateChange(
     (event, session) => {
-        if (recoveryRoute) return;
+        if (authLinkRoute) return;
 
         setTimeout(() => {
             if (session?.user || currentUser) showAuthView("login");
@@ -849,7 +858,7 @@ function stopSettingsRealtime() {
 }
 
 function startSettingsRealtime(userId, epoch) {
-    if (recoveryRoute || !isActiveAccount(userId, epoch)) return;
+    if (authLinkRoute || !isActiveAccount(userId, epoch)) return;
     stopSettingsRealtime();
     try {
         const channel = supabase.channel(`settings-${userId}-${epoch}`);
@@ -3362,7 +3371,9 @@ function initPasswordVisibility() {
         ["new-password", "Neues Passwort"],
         ["confirm-password", "Passwortwiederholung"],
         ["recovery-new-password", "Neues Passwort"],
-        ["recovery-confirm-password", "Passwortwiederholung"]
+        ["recovery-confirm-password", "Passwortwiederholung"],
+        ["invite-password", "Persönliches Passwort"],
+        ["invite-confirm-password", "Passwortwiederholung"]
     ];
 
     for (const [id, label] of fields) {
@@ -3399,8 +3410,9 @@ function initPasswordVisibility() {
         });
     }
 
-         for (const id of ["login-form", "password-form", "recovery-reset-form"]) {
-        const form = $(id);
+        for (const id of ["login-form", "password-form", "recovery-reset-form", "invite-setup-form"]) {
+           const form = $(id);
+           if (!form) continue;
         form.addEventListener("click", event => {
             if (event.target.closest('button[type="submit"]')) {
                 hidePasswordFields(form);
@@ -3436,6 +3448,8 @@ function showAuthView(view) {
     $("login-form").hidden = view !== "login";
     $("recovery-request-form").hidden = view !== "request";
     $("recovery-reset-form").hidden = view !== "reset";
+    if ($("invite-accept-form")) $("invite-accept-form").hidden = view !== "invite-accept";
+    if ($("invite-setup-form")) $("invite-setup-form").hidden = view !== "invite-setup";
     $("login-description").textContent = "Deine persönliche Arbeitszeiterfassung";
 }
 
@@ -3462,7 +3476,7 @@ function setRecoveryBusy(value) {
 }
 
 $("forgot-password-button").addEventListener("click", () => {
-    if (recoveryRoute || loginBusy || recoveryBusy || currentUser) return;
+    if (authLinkRoute || loginBusy || recoveryBusy || currentUser) return;
     $("recovery-email").value = $("login-email").value.trim();
     $("login-password").value = "";
     loginMessage("");
@@ -3472,7 +3486,7 @@ $("forgot-password-button").addEventListener("click", () => {
 });
 
 $("recovery-back-button").addEventListener("click", () => {
-    if (recoveryBusy || recoveryRoute) return;
+    if (recoveryBusy || authLinkRoute) return;
     $("login-email").value = $("recovery-email").value.trim();
     $("recovery-request-form").reset();
     recoveryMessage("recovery-request-message");
@@ -3484,7 +3498,7 @@ $("recovery-email").addEventListener("input", () => recoveryMessage("recovery-re
 $("recovery-request-form").noValidate = true;
 $("recovery-request-form").addEventListener("submit", async event => {
     event.preventDefault();
-    if (recoveryRoute || recoveryBusy || loginBusy || currentUser || event.currentTarget.hidden) return;
+    if (authLinkRoute || recoveryBusy || loginBusy || currentUser || event.currentTarget.hidden) return;
     const input = $("recovery-email");
     input.value = input.value.trim();
     if (!input.value || !input.validity.valid) {
@@ -3617,6 +3631,154 @@ $("recovery-cancel-button").addEventListener("click", async () => {
 });
 
 // ==========================================
+// 23A. EINLADUNG UND KONTOEINRICHTUNG
+// ==========================================
+
+let inviteBusy = false;
+let inviteUserId = null;
+let inviteFinished = false;
+
+function setInviteBusy(value) {
+    inviteBusy = value;
+    for (const id of ["invite-accept-form", "invite-setup-form"]) {
+        Array.from($(id).elements).forEach(control => control.disabled = value);
+    }
+    $("invite-accept-submit").disabled = value || !inviteTokenHash;
+    $("invite-setup-submit").disabled = value || !inviteUserId || inviteFinished;
+    for (const control of $("invite-setup-form").querySelectorAll("input, .password-toggle")) {
+        control.disabled = value || !inviteUserId || inviteFinished;
+    }
+}
+
+function startInvitation() {
+    if (!$("invite-accept-form") || !$("invite-setup-form")) {
+        showAuthView("reset");
+        recoveryMessage("recovery-reset-message", "Bitte aktualisiere die Anwendung und öffne den Einladungslink erneut.", "error");
+        return;
+    }
+    showAuthView("invite-accept");
+    $("app").hidden = true;
+    $("floating-add-button").hidden = true;
+    $("login-screen").hidden = false;
+    setInviteBusy(false);
+    if (!inviteTokenHash) {
+        recoveryMessage("invite-accept-message", "Diese Einladung ist ungültig oder wurde bereits geöffnet. Bitte öffne den ursprünglichen Einladungslink erneut oder wende dich an den Administrator.", "error");
+    }
+}
+
+$("invite-accept-form")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!inviteRoute || inviteBusy || !inviteTokenHash || event.currentTarget.hidden) return;
+    if (!navigator.onLine) {
+        recoveryMessage("invite-accept-message", "Bitte überprüfe deine Internetverbindung.", "error");
+        return;
+    }
+    setInviteBusy(true);
+    recoveryMessage("invite-accept-message", "Einladung wird geprüft ...");
+    try {
+        const data = await result(supabase.auth.verifyOtp({
+            token_hash: inviteTokenHash,
+            type: "invite"
+        }));
+        inviteTokenHash = null;
+        if (!data?.session || !data?.user?.id || data.session.user.id !== data.user.id) {
+            throw new AppError("Die Einladung konnte nicht bestätigt werden. Bitte wende dich an den Administrator.");
+        }
+        inviteUserId = data.user.id;
+        showAuthView("invite-setup");
+        $("invite-email").value = data.user.email || "";
+        recoveryMessage("invite-setup-message");
+    } catch (error) {
+        const code = String(error?.code ?? "");
+        if (["otp_expired", "access_denied", "user_not_found", "validation_failed"].includes(code) || Number(error?.status) === 403) {
+            inviteTokenHash = null;
+        }
+        recoveryMessage("invite-accept-message", !inviteTokenHash
+            ? "Die Einladung ist ungültig, abgelaufen oder bereits verwendet. Bitte wende dich an den Administrator."
+            : errorText(error, "Die Einladung konnte nicht geprüft werden. Bitte versuche es erneut oder wende dich an den Administrator."), "error");
+    } finally {
+        setInviteBusy(false);
+    }
+});
+
+$("invite-setup-form")?.addEventListener("input", () => {
+    if (inviteUserId && !inviteFinished) recoveryMessage("invite-setup-message");
+});
+
+$("invite-setup-form")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!inviteRoute || inviteBusy || !inviteUserId || inviteFinished || event.currentTarget.hidden) return;
+    const password = $("invite-password").value;
+    const confirmation = $("invite-confirm-password").value;
+    const messageId = "invite-setup-message";
+    const validationError = newPasswordValidationError(password, confirmation);
+    if (validationError) {
+        recoveryMessage(messageId, validationError, "error");
+        return;
+    }
+    setInviteBusy(true);
+    hidePasswordFields(event.currentTarget);
+    recoveryMessage(messageId, "Passwort wird gespeichert ...");
+    try {
+        const verified = await result(supabase.auth.getUser());
+        if (verified?.user?.id !== inviteUserId) {
+            throw new AppError("Die Einrichtungssitzung ist ungültig. Bitte verwende die Passwort-Wiederherstellung.");
+        }
+        const updated = await result(supabase.auth.updateUser({ password }));
+        if (updated?.user?.id !== inviteUserId) {
+            throw new AppError("Die Passwortspeicherung konnte nicht bestätigt werden.");
+        }
+        inviteFinished = true;
+        inviteUserId = null;
+        $("invite-setup-form").reset();
+        let logoutFailed = false;
+        try {
+            await result(supabase.auth.signOut({ scope: "local" }));
+        } catch {
+            logoutFailed = true;
+        }
+        for (const element of $("invite-setup-form").querySelectorAll("label, input, .password-field, #invite-password-hint, #invite-password-requirements, #invite-setup-submit")) {
+            element.hidden = true;
+        }
+        $("invite-setup-title").textContent = "Konto erfolgreich eingerichtet";
+        $("invite-cancel-button").textContent = "Zur Anmeldung";
+        recoveryMessage(messageId, logoutFailed
+            ? "Dein Passwort wurde gespeichert. Die temporäre Abmeldung konnte nicht bestätigt werden. Du kannst zur Anwendung zurückkehren."
+            : "Dein Konto ist bereit. Melde dich mit deiner E-Mail-Adresse und deinem neuen Passwort an. Dein Profil und dein Arbeitsverhältnis kannst du in den Einstellungen einrichten.", logoutFailed ? "error" : "success");
+    } catch (error) {
+        const code = String(error?.code ?? "");
+        if (error instanceof AppError || ["session_expired", "session_not_found", "bad_jwt", "refresh_token_not_found", "current_password_required", "current_password_mismatch"].includes(code) || error?.name === "AuthSessionMissingError" || Number(error?.status) === 401) {
+            inviteUserId = null;
+            $("invite-setup-form").reset();
+            recoveryMessage(messageId, "Die Einrichtung konnte nicht abgeschlossen werden. Bitte verwende die Passwort-Wiederherstellung oder wende dich an den Administrator.", "error");
+        } else {
+            recoveryMessage(messageId, errorText(error, "Das Passwort konnte nicht gespeichert werden. Bitte versuche es erneut."), "error");
+        }
+    } finally {
+        setInviteBusy(false);
+    }
+});
+
+async function leaveInvitation() {
+    if (!inviteRoute || inviteBusy) return;
+    if (inviteUserId && !inviteFinished && !confirm("Möchtest du die Kontoeinrichtung abbrechen? Die Einladung wurde bereits angenommen. Du kannst anschließend die Passwort-Wiederherstellung verwenden.")) return;
+    setInviteBusy(true);
+    inviteTokenHash = null;
+    $("invite-setup-form").reset();
+    try {
+        if (!inviteFinished) await result(supabase.auth.signOut({ scope: "local" }));
+    } catch {
+        // Die ausschließlich im Speicher gehaltene Sitzung wird beim Verlassen verworfen.
+    } finally {
+        inviteUserId = null;
+        window.location.replace(appUrl.href);
+    }
+}
+
+$("invite-back-button")?.addEventListener("click", leaveInvitation);
+$("invite-cancel-button")?.addEventListener("click", leaveInvitation);
+
+// ==========================================
 // 24. LIVE-PASSWORTANFORDERUNGEN
 // ==========================================
 
@@ -3658,12 +3820,14 @@ function newPasswordValidationError(password, confirmation) {
 function initPasswordRequirements() {
     const fields = [
         ["new-password", "password-requirements"],
-        ["recovery-new-password", "recovery-password-requirements"]
+        ["recovery-new-password", "recovery-password-requirements"],
+        ["invite-password", "invite-password-requirements"]
     ];
 
     for (const [inputId, listId] of fields) {
         const input = $(inputId);
         const list = $(listId);
+        if (!input || !list) continue;
         const update = () => {
             const requirements = getPasswordRequirements(input.value);
             for (const item of list.querySelectorAll("[data-rule]")) {
@@ -3697,5 +3861,6 @@ renderAll();
 applyTheme("system");
 setLoginBusy(false);
 setRecoveryBusy(false);
-$("forgot-password-button").hidden = recoveryRoute;
-if (recoveryRoute) startRecovery();
+$("forgot-password-button").hidden = authLinkRoute;
+if (inviteRoute) startInvitation();
+else if (recoveryRoute) startRecovery();
