@@ -18,7 +18,7 @@
 
 <body>
 
-        <!-- 01. ANMELDUNG, PASSWORT-WIEDERHERSTELLUNG UND KONTOEINRICHTUNG -->
+            <!-- 01. ANMELDUNG, PASSWORT-WIEDERHERSTELLUNG, KONTOEINRICHTUNG UND MFA -->
 
     <section id="login-screen" class="login-screen">
 
@@ -290,6 +290,72 @@
                     class="button secondary"
                 >
                     Kontoeinrichtung abbrechen
+                </button>
+
+            </form>
+            
+            <!-- ZWEI-FAKTOR-AUTHENTIFIZIERUNG -->
+
+            <form id="mfa-code-form" aria-labelledby="mfa-code-title" hidden novalidate>
+
+                <h2 id="mfa-code-title" class="auth-form-title">
+                    Sicherheitsbestätigung
+                </h2>
+
+                <p class="auth-form-description">
+                    Gib den aktuellen sechsstelligen Code aus deiner
+                    Authenticator-App ein, um fortzufahren.
+                </p>
+
+                <label for="mfa-factor-choice">Authenticator</label>
+                <select id="mfa-factor-choice" required></select>
+
+                <label for="mfa-code">Sicherheitscode</label>
+                <input
+                    type="text"
+                    id="mfa-code"
+                    class="mfa-code-input"
+                    inputmode="numeric"
+                    autocomplete="one-time-code"
+                    pattern="[0-9]{6}"
+                    maxlength="6"
+                    placeholder="000000"
+                    required
+                >
+
+                <button type="submit" class="button primary">
+                    Sicherheitscode bestätigen
+                </button>
+
+                <p id="mfa-code-message" class="auth-message" role="status" hidden></p>
+
+                <button type="button" id="mfa-code-cancel" class="button secondary">
+                    Abbrechen
+                </button>
+
+            </form>
+
+            <!-- SICHERHEITSPRÜFUNG WIEDERHOLEN -->
+
+            <form id="mfa-retry-form" aria-labelledby="mfa-retry-title" hidden>
+
+                <h2 id="mfa-retry-title" class="auth-form-title">
+                    Sicherheitsprüfung erforderlich
+                </h2>
+
+                <p class="auth-form-description">
+                    Deine Sitzung konnte momentan nicht überprüft werden.
+                    Versuche es erneut oder melde dich ab.
+                </p>
+
+                <button type="submit" class="button primary">
+                    Erneut versuchen
+                </button>
+
+                <p id="mfa-retry-message" class="auth-message" role="status" hidden></p>
+
+                <button type="button" id="mfa-retry-cancel" class="button secondary">
+                    Abmelden
                 </button>
 
             </form>
@@ -1163,7 +1229,86 @@
 
                     </details>
 
+                                        <!-- ZWEI-FAKTOR-AUTHENTIFIZIERUNG -->
 
+                    <details id="mfa-details" class="account-details">
+
+                        <summary>Zwei-Faktor-Authentifizierung</summary>
+
+                        <p class="account-description">
+                            Schütze dein Benutzerkonto zusätzlich mit einem
+                            sechsstelligen Sicherheitscode aus einer Authenticator-App.
+                            Die Einrichtung ist freiwillig.
+                        </p>
+
+                        <div class="mfa-status-row">
+                            <span>Status</span>
+                            <strong id="mfa-status" role="status">Noch nicht geprüft</strong>
+                        </div>
+
+                        <div id="mfa-factor-list"></div>
+
+                        <button
+                            type="button"
+                            id="mfa-start-button"
+                            class="button secondary"
+                            disabled
+                        >
+                            Authenticator einrichten
+                        </button>
+
+                        <form id="mfa-enroll-form" class="mfa-enroll-form" hidden novalidate>
+
+                            <p class="account-description">
+                                Scanne den QR-Code mit deiner Authenticator-App
+                                oder gib den Einrichtungsschlüssel manuell ein.
+                            </p>
+
+                            <img id="mfa-qr" class="mfa-qr" alt="QR-Code zur Authenticator-Einrichtung" hidden>
+
+                            <label for="mfa-secret">Einrichtungsschlüssel</label>
+                            <input
+                                type="text"
+                                id="mfa-secret"
+                                class="mfa-secret"
+                                autocomplete="off"
+                                autocapitalize="off"
+                                spellcheck="false"
+                                readonly
+                            >
+
+                            <p class="account-description">
+                                Halte diesen Schlüssel geheim. Richte nach Möglichkeit
+                                einen zweiten unabhängigen Authenticator als Ersatz ein.
+                            </p>
+
+                            <label for="mfa-enroll-code">Sechsstelliger Sicherheitscode</label>
+                            <input
+                                type="text"
+                                id="mfa-enroll-code"
+                                class="mfa-code-input"
+                                inputmode="numeric"
+                                autocomplete="one-time-code"
+                                pattern="[0-9]{6}"
+                                maxlength="6"
+                                placeholder="000000"
+                                required
+                            >
+
+                            <button type="submit" class="button primary">
+                                Authenticator aktivieren
+                            </button>
+
+                            <button type="button" id="mfa-enroll-cancel" class="button secondary">
+                                Einrichtung abbrechen
+                            </button>
+
+                        </form>
+
+                        <p id="mfa-message" role="status" hidden></p>
+
+                    </details>
+                    
                     <!-- PASSWORT ÄNDERN -->
 
                     <details
