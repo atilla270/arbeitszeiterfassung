@@ -18,7 +18,7 @@
 
 <body>
 
-            <!-- 01. ANMELDUNG, PASSWORT-WIEDERHERSTELLUNG, KONTOEINRICHTUNG UND MFA -->
+    <!-- 01. ANMELDUNG, PASSWORT-WIEDERHERSTELLUNG, KONTOEINRICHTUNG UND MFA -->
 
     <section id="login-screen" class="login-screen">
 
@@ -77,6 +77,7 @@
 
             </form>
 
+
             <!-- WIEDERHERSTELLUNGSLINK ANFORDERN -->
 
             <form id="recovery-request-form" aria-labelledby="recovery-request-title" hidden>
@@ -120,6 +121,7 @@
                 </button>
 
             </form>
+
 
             <!-- NEUES PASSWORT VERGEBEN -->
 
@@ -182,6 +184,8 @@
                 </button>
 
             </form>
+
+
             <!-- EINLADUNG BESTÄTIGEN -->
 
             <form id="invite-accept-form" aria-labelledby="invite-accept-title" hidden>
@@ -293,7 +297,8 @@
                 </button>
 
             </form>
-            
+
+
             <!-- ZWEI-FAKTOR-AUTHENTIFIZIERUNG -->
 
             <form id="mfa-code-form" aria-labelledby="mfa-code-title" hidden novalidate>
@@ -335,6 +340,7 @@
 
             </form>
 
+
             <!-- SICHERHEITSPRÜFUNG WIEDERHOLEN -->
 
             <form id="mfa-retry-form" aria-labelledby="mfa-retry-title" hidden>
@@ -359,6 +365,7 @@
                 </button>
 
             </form>
+
         </div>
 
     </section>
@@ -375,7 +382,7 @@
                 <h1>Arbeitszeiterfassung</h1>
             </div>
 
-                <button type="button" id="quick-theme" class="theme-switch" value="system" aria-label="Erscheinungsbild wechseln" title="Erscheinungsbild wechseln">
+            <button type="button" id="quick-theme" class="theme-switch" value="system" aria-label="Erscheinungsbild wechseln" title="Erscheinungsbild wechseln">
 
                 <svg class="theme-icon theme-light"
                     viewBox="0 0 24 24"
@@ -418,7 +425,23 @@
 
                 </svg>
 
-                </button>
+            </button>
+
+            <button
+                type="button"
+                id="quick-account"
+                class="theme-switch account-switch"
+                aria-label="Benutzerkonto öffnen"
+                title="Benutzerkonto öffnen"
+                aria-controls="account"
+            >
+
+                <svg class="account-switch-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="8" r="3.5"/>
+                    <path d="M5 21v-2a7 7 0 0 1 14 0v2"/>
+                </svg>
+
+            </button>
 
         </header>
 
@@ -675,18 +698,25 @@
                     <div id="entries-list"></div>
 
                 </div>
+
+
                 <!-- PAPIERKORB -->
 
                 <div class="card trash-card">
+
                     <details id="trash-details" class="trash-details">
+
                         <summary class="trash-summary">
+
                             <span class="trash-heading">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                                     <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>
                                 </svg>
                                 <span>Papierkorb</span>
                             </span>
+
                             <span id="trash-count" class="trash-count" role="status">–</span>
+
                         </summary>
 
                         <p class="trash-description">
@@ -695,19 +725,25 @@
                         </p>
 
                         <div class="trash-actions">
+
                             <button type="button" id="trash-restore-all" class="button secondary" disabled>
                                 Alle wiederherstellen
                             </button>
+
                             <button type="button" id="trash-empty" class="button danger" disabled>
                                 Papierkorb leeren
                             </button>
+
                         </div>
 
                         <div id="trash-list">
                             <p class="empty-state">Papierkorb noch nicht geladen.</p>
                         </div>
+
                     </details>
+
                 </div>
+
             </section>
 
 
@@ -1070,62 +1106,85 @@
                         </p>
 
                     </div>
+
+
                     <!-- INDIVIDUELLE AKZENTFARBEN -->
 
                     <form id="accent-color-form" class="accent-color-form" aria-labelledby="accent-title" novalidate>
 
                         <h4 id="accent-title">Akzentfarbe</h4>
+
                         <p class="appearance-description">
                             Wähle eine Farbe für deine App oder erstelle deine eigene.
                         </p>
 
                         <div class="accent-options" role="group" aria-label="Vordefinierte Akzentfarben">
+
                             <button type="button" class="accent-option" data-accent="#007aff" aria-pressed="true" disabled>
                                 <span class="accent-swatch" style="--swatch-color: #007aff" aria-hidden="true"></span>
                                 <span>Blau</span>
                             </button>
+
                             <button type="button" class="accent-option" data-accent="#af52de" aria-pressed="false" disabled>
                                 <span class="accent-swatch" style="--swatch-color: #af52de" aria-hidden="true"></span>
                                 <span>Violett</span>
                             </button>
+
                             <button type="button" class="accent-option" data-accent="#34c759" aria-pressed="false" disabled>
                                 <span class="accent-swatch" style="--swatch-color: #34c759" aria-hidden="true"></span>
                                 <span>Grün</span>
                             </button>
+
                             <button type="button" class="accent-option" data-accent="#ff9500" aria-pressed="false" disabled>
                                 <span class="accent-swatch" style="--swatch-color: #ff9500" aria-hidden="true"></span>
                                 <span>Orange</span>
                             </button>
+
                             <button type="button" class="accent-option" data-accent="#ff3b30" aria-pressed="false" disabled>
                                 <span class="accent-swatch" style="--swatch-color: #ff3b30" aria-hidden="true"></span>
                                 <span>Rot</span>
                             </button>
+
                             <button type="button" class="accent-option" data-accent="#ff2d55" aria-pressed="false" disabled>
                                 <span class="accent-swatch" style="--swatch-color: #ff2d55" aria-hidden="true"></span>
                                 <span>Pink</span>
                             </button>
+
                             <button type="button" class="accent-option" data-accent="#32ade6" aria-pressed="false" disabled>
                                 <span class="accent-swatch" style="--swatch-color: #32ade6" aria-hidden="true"></span>
                                 <span>Türkis</span>
                             </button>
+
                             <button type="button" class="accent-option" data-accent="#8e8e93" aria-pressed="false" disabled>
                                 <span class="accent-swatch" style="--swatch-color: #8e8e93" aria-hidden="true"></span>
                                 <span>Graphit</span>
                             </button>
+
                         </div>
 
                         <div class="accent-custom-controls">
+
                             <div>
                                 <label for="accent-picker">Eigene Farbe</label>
                                 <input type="color" id="accent-picker" value="#007aff" disabled>
                             </div>
+
                             <div>
                                 <label for="accent-hex">HEX-Code</label>
-                                <input type="text" id="accent-hex" value="#007AFF"
-                                       autocomplete="off" autocapitalize="characters"
-                                       spellcheck="false" maxlength="7"
-                                       aria-describedby="accent-hex-error" required disabled>
+                                <input
+                                    type="text"
+                                    id="accent-hex"
+                                    value="#007AFF"
+                                    autocomplete="off"
+                                    autocapitalize="characters"
+                                    spellcheck="false"
+                                    maxlength="7"
+                                    aria-describedby="accent-hex-error"
+                                    required
+                                    disabled
+                                >
                             </div>
+
                         </div>
 
                         <p id="accent-hex-error" class="accent-hex-error" hidden>
@@ -1137,15 +1196,19 @@
                         </p>
 
                         <div class="accent-actions">
+
                             <button type="submit" id="accent-save" class="button primary" disabled>
                                 Akzentfarbe speichern
                             </button>
+
                             <button type="button" id="accent-cancel" class="button secondary" disabled>
                                 Abbrechen
                             </button>
+
                         </div>
 
                     </form>
+
                 </div>
 
 
@@ -1180,32 +1243,53 @@
 
                 </div>
 
+            </section>
 
-                <!-- BENUTZERKONTO -->
+
+            <!-- 08A. BENUTZERKONTO -->
+
+            <section id="account" class="page" hidden>
+
+                <div class="page-heading">
+                    <h2>Benutzerkonto</h2>
+                    <p>Verwalte dein Profil und deine Kontosicherheit</p>
+                </div>
 
                 <div class="card account-card">
-
-                    <h3>Benutzerkonto</h3>
 
 
                     <!-- PROFILINFORMATIONEN -->
 
                     <div class="account-profile">
 
-                        <div class="account-avatar">
+                        <div class="account-avatar-wrapper">
 
-                            <span
-                                id="account-initials"
-                                aria-hidden="true"
-                            >
-                                ?
-                            </span>
+                            <div class="account-avatar">
 
-                            <img
-                                id="account-avatar-image"
-                                alt="Profilbild"
-                                hidden
+                                <span id="account-initials" aria-hidden="true">?</span>
+
+                                <img
+                                    id="account-avatar-image"
+                                    alt="Profilbild"
+                                    hidden
+                                >
+
+                            </div>
+
+                            <button
+                                type="button"
+                                id="avatar-edit-button"
+                                class="avatar-edit-button"
+                                aria-label="Profilbild bearbeiten"
+                                title="Profilbild bearbeiten"
+                                aria-haspopup="dialog"
+                                aria-controls="avatar-dialog"
+                                disabled
                             >
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M16 3l5 5M3 21l5-1 13-13a2 2 0 0 0-5-5L3 15z"/>
+                                </svg>
+                            </button>
 
                         </div>
 
@@ -1235,22 +1319,40 @@
                         hidden
                     >
 
-                    <button
-                        type="button"
-                        id="avatar-upload-button"
-                        class="button secondary"
-                    >
-                        Profilbild hinzufügen / ändern
-                    </button>
+                    <dialog id="avatar-dialog" class="avatar-dialog" aria-labelledby="avatar-dialog-title">
 
-                    <button
-                        type="button"
-                        id="avatar-remove-button"
-                        class="button danger"
-                        hidden
-                    >
-                        Profilbild entfernen
-                    </button>
+                        <h3 id="avatar-dialog-title">Profilbild bearbeiten</h3>
+
+                        <div class="avatar-dialog-actions">
+
+                            <button
+                                type="button"
+                                id="avatar-upload-button"
+                                class="button secondary"
+                            >
+                                Profilbild ändern
+                            </button>
+
+                            <button
+                                type="button"
+                                id="avatar-remove-button"
+                                class="button danger"
+                                hidden
+                            >
+                                Profilbild entfernen
+                            </button>
+
+                            <button
+                                type="button"
+                                id="avatar-dialog-cancel"
+                                class="button secondary"
+                            >
+                                Abbrechen
+                            </button>
+
+                        </div>
+
+                    </dialog>
 
 
                     <!-- PROFIL BEARBEITEN -->
@@ -1336,7 +1438,8 @@
 
                     </details>
 
-                                        <!-- ZWEI-FAKTOR-AUTHENTIFIZIERUNG -->
+
+                    <!-- ZWEI-FAKTOR-AUTHENTIFIZIERUNG -->
 
                     <details id="mfa-details" class="account-details">
 
@@ -1415,7 +1518,8 @@
                         <p id="mfa-message" role="status" hidden></p>
 
                     </details>
-                    
+
+
                     <!-- PASSWORT ÄNDERN -->
 
                     <details
