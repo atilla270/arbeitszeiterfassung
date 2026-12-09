@@ -3863,3 +3863,496 @@ input.mfa-code-input:not([type="checkbox"]) {
         letter-spacing: 0.18em;
     }
 }
+
+/* ==========================================
+   44. INDIVIDUELLE AKZENTFARBEN
+   ========================================== */
+
+/* FARBAUSWAHL IN DEN EINSTELLUNGEN */
+
+#accent-color-form {
+    min-width: 0;
+
+    margin-top: 24px;
+    padding-top: 24px;
+
+    border-top: 1px solid var(--border);
+
+    gap: 14px;
+}
+
+#accent-title {
+    margin: 0;
+
+    color: var(--text);
+
+    font-size: 15px;
+    font-weight: 650;
+}
+
+#accent-color-form .appearance-description {
+    margin: 0;
+}
+
+.accent-options {
+    display: grid;
+
+    grid-template-columns:
+        repeat(4, minmax(0, 1fr));
+
+    gap: 12px;
+}
+
+.accent-option {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    min-width: 0;
+    min-height: 84px;
+
+    gap: 8px;
+    padding: 10px 4px;
+
+    background: var(--surface-secondary);
+    color: var(--text-secondary);
+
+    border: 2px solid transparent;
+    border-radius: 14px;
+
+    font-size: 12px;
+    font-weight: 600;
+
+    transition: all var(--transition);
+}
+
+.accent-option[aria-pressed="true"] {
+    background: var(--primary-soft);
+    color: var(--primary);
+
+    border-color: var(--primary);
+}
+
+.accent-swatch {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    flex-shrink: 0;
+
+    width: 40px;
+    height: 40px;
+
+    background: var(--swatch-color);
+
+    border: 1px solid rgba(128, 128, 128, 0.30);
+    border-radius: 50%;
+
+    box-shadow:
+        inset 0 1px 2px rgba(255, 255, 255, 0.22),
+        0 3px 8px rgba(0, 0, 0, 0.10);
+}
+
+.accent-option[aria-pressed="true"] .accent-swatch::after {
+    content: "";
+
+    position: absolute;
+
+    width: 18px;
+    height: 18px;
+
+    background-color: #ffffff;
+
+    border-radius: 50%;
+
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.30);
+
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10l3.5 3.5L15 7' fill='none' stroke='%231c1c1e' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 16px 16px;
+}
+
+@media (hover: hover) {
+
+    .accent-option:not(:disabled):hover {
+        border-color: var(--primary);
+    }
+
+}
+
+.accent-option:not(:disabled):active {
+    transform: scale(0.96);
+}
+
+
+/* INDIVIDUELLER FARBWÄHLER UND HEX-CODE */
+
+.accent-custom-controls {
+    display: grid;
+
+    grid-template-columns:
+        repeat(2, minmax(0, 1fr));
+
+    gap: 12px;
+}
+
+.accent-custom-controls > div {
+    display: flex;
+    flex-direction: column;
+
+    min-width: 0;
+
+    gap: 8px;
+}
+
+#accent-picker {
+    appearance: none;
+    -webkit-appearance: none;
+
+    width: 100%;
+    height: 48px;
+    min-height: 48px;
+
+    padding: 5px;
+
+    border: 1px solid var(--border);
+    border-radius: 11px;
+
+    cursor: pointer;
+}
+
+#accent-picker::-webkit-color-swatch-wrapper {
+    padding: 0;
+}
+
+#accent-picker::-webkit-color-swatch {
+    border: none;
+    border-radius: 7px;
+}
+
+#accent-picker::-moz-color-swatch {
+    border: none;
+    border-radius: 7px;
+}
+
+#accent-picker:disabled,
+#accent-hex:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+#accent-hex {
+    min-width: 0;
+
+    font-family:
+        ui-monospace,
+        SFMono-Regular,
+        Consolas,
+        monospace;
+
+    font-size: 16px;
+    font-weight: 600;
+
+    text-align: center;
+    text-transform: uppercase;
+}
+
+#accent-hex[aria-invalid="true"] {
+    border-color: var(--password-rule-unmet);
+}
+
+#accent-hex[aria-invalid="true"]:focus {
+    border-color: var(--password-rule-unmet);
+    box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+.accent-hex-error {
+    color: var(--password-rule-unmet);
+
+    font-size: 12px;
+
+    overflow-wrap: anywhere;
+}
+
+#accent-current {
+    font-size: 12px;
+
+    overflow-wrap: anywhere;
+}
+
+.accent-actions {
+    display: grid;
+
+    grid-template-columns:
+        minmax(0, 1.5fr)
+        minmax(0, 1fr);
+
+    gap: 10px;
+}
+
+.accent-actions .button {
+    width: 100%;
+    min-width: 0;
+
+    padding: 12px 10px;
+
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+
+/* DYNAMISCHE AKZENTFARBEN */
+/* Standardblau behält die ursprüngliche Darstellung. */
+
+:root[data-accent-color]:not([data-accent-color="#007aff"]) .button.primary {
+    background: var(--accent-fill);
+    color: var(--accent-on-fill);
+}
+
+:root[data-accent-color]:not([data-accent-color="#007aff"]) .button.primary:not(:disabled):hover {
+    background: var(--accent-fill-hover);
+}
+
+:root[data-accent-color]:not([data-accent-color="#007aff"]) .calendar-day.selected {
+    background: var(--accent-fill);
+    color: var(--accent-on-fill);
+}
+
+:root[data-accent-color]:not([data-accent-color="#007aff"]) .floating-add-button {
+    background: var(--accent-fill);
+    color: var(--accent-on-fill);
+
+    box-shadow:
+        0 5px 20px var(--accent-glow);
+}
+
+@media (hover: hover) {
+
+    :root[data-accent-color]:not([data-accent-color="#007aff"]) .floating-add-button:hover {
+        background: var(--accent-fill-hover);
+
+        box-shadow:
+            0 8px 25px var(--accent-glow);
+    }
+
+}
+
+:root[data-accent-color]:not([data-accent-color="#007aff"]) .app-logo,
+:root[data-accent-color]:not([data-accent-color="#007aff"]) .account-avatar {
+    background: linear-gradient(
+        145deg,
+        var(--accent-fill-hover),
+        var(--accent-fill)
+    );
+
+    color: var(--accent-on-fill);
+
+    box-shadow:
+        0 5px 18px var(--accent-glow);
+}
+
+:root[data-accent-color]:not([data-accent-color="#007aff"]) #account-initials {
+    color: var(--accent-on-fill);
+}
+
+:root[data-accent-color]:not([data-accent-color="#007aff"]) .chart-bar {
+    background: linear-gradient(
+        90deg,
+        var(--primary),
+        var(--primary-hover)
+    );
+}
+
+:root[data-accent-color]:not([data-accent-color="#007aff"]) input[type="checkbox"],
+:root[data-accent-color]:not([data-accent-color="#007aff"]) input[type="radio"] {
+    accent-color: var(--accent-fill);
+}
+
+
+/* LIQUID GLASS – INDIVIDUELLE AKZENTFARBEN */
+
+:root[data-glass-style="glass"] .accent-option {
+    background:
+        var(--adjusted-glass-control, var(--glass-control));
+
+    border-color: var(--glass-border);
+}
+
+:root[data-glass-style="glass"] .accent-option[aria-pressed="true"] {
+    background: var(--primary-soft);
+
+    border-color: var(--primary);
+}
+
+:root[data-glass-style="glass"][data-accent-color]:not([data-accent-color="#007aff"]) {
+    --glass-background:
+        radial-gradient(
+            ellipse at 100% 0%,
+            var(--accent-glass-spot),
+            transparent 48%
+        ),
+        radial-gradient(
+            ellipse at 0% 90%,
+            var(--accent-glass-secondary),
+            transparent 55%
+        ),
+        linear-gradient(
+            145deg,
+            var(--background),
+            var(--accent-glass-end)
+        );
+
+    --glass-active:
+        linear-gradient(
+            145deg,
+            var(--primary-soft),
+            var(--primary-soft)
+        );
+}
+
+:root[data-glass-style="glass"][data-accent-color]:not([data-accent-color="#007aff"]) .button.primary {
+    background: linear-gradient(
+        145deg,
+        var(--accent-fill-hover),
+        var(--accent-fill)
+    );
+
+    color: var(--accent-on-fill);
+
+    box-shadow:
+        inset 0 1px 2px rgba(255, 255, 255, 0.35),
+        0 5px 16px var(--accent-glow);
+}
+
+:root[data-glass-style="glass"][data-accent-color]:not([data-accent-color="#007aff"]) .floating-add-button {
+    background: linear-gradient(
+        145deg,
+        var(--accent-fill-hover),
+        var(--accent-fill)
+    );
+
+    color: var(--accent-on-fill);
+
+    box-shadow:
+        inset 0 1px 3px rgba(255, 255, 255, 0.35),
+        0 6px 24px var(--accent-glow);
+}
+
+:root[data-glass-style="glass"][data-accent-color]:not([data-accent-color="#007aff"]) .nav-item.active {
+    box-shadow:
+        inset 0 1px 2px var(--glass-highlight),
+        inset 0 -1px 2px var(--glass-border),
+        0 3px 10px var(--accent-glow);
+}
+
+:root[data-glass-style="glass"][data-accent-color]:not([data-accent-color="#007aff"]) .account-avatar {
+    box-shadow:
+        inset 0 1px 3px rgba(255, 255, 255, 0.35),
+        0 5px 18px var(--accent-glow);
+}
+
+
+/* DESIGNVORSCHAU */
+
+:root[data-accent-color]:not([data-accent-color="#007aff"]) .preview-glass {
+    background:
+        radial-gradient(
+            ellipse at top right,
+            var(--accent-glass-spot),
+            transparent 70%
+        ),
+        linear-gradient(
+            145deg,
+            var(--background),
+            var(--accent-glass-end)
+        );
+}
+
+
+/* BARRIEREFREIHEIT – REDUZIERTE TRANSPARENZ */
+
+@media (prefers-reduced-transparency: reduce) {
+
+    :root[data-glass-style="glass"] .accent-option {
+        background: var(--surface-secondary);
+        border-color: var(--border);
+    }
+
+    :root[data-glass-style="glass"] .accent-option[aria-pressed="true"] {
+        background: var(--primary-soft);
+        border-color: var(--primary);
+    }
+
+    :root[data-glass-style="glass"][data-accent-color]:not([data-accent-color="#007aff"]) .nav-item.active {
+        background: var(--primary-soft);
+        box-shadow: none;
+    }
+
+}
+
+
+/* SMARTPHONE-ANSICHT */
+
+@media (max-width: 600px) {
+
+    #accent-color-form {
+        margin-top: 20px;
+        padding-top: 20px;
+    }
+
+    .accent-options {
+        gap: 8px;
+    }
+
+    .accent-option {
+        min-height: 76px;
+
+        gap: 6px;
+        padding: 8px 2px;
+
+        font-size: 11px;
+    }
+
+    .accent-swatch {
+        width: 36px;
+        height: 36px;
+    }
+
+    .accent-custom-controls {
+        gap: 10px;
+    }
+
+    .accent-actions .button {
+        font-size: 13px;
+    }
+
+}
+
+
+/* KLEINE SMARTPHONES */
+
+@media (max-width: 360px) {
+
+    .accent-options {
+        gap: 6px;
+    }
+
+    .accent-option {
+        font-size: 10px;
+    }
+
+    .accent-swatch {
+        width: 30px;
+        height: 30px;
+    }
+
+    .accent-actions {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+}
